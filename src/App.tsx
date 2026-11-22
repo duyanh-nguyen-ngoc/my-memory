@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Fingerprint, Languages, X } from 'lucide-react';
 import type {
   AuthSession,
+  CallMode,
   CaptureRecord,
   Decision,
   ExtractionRequest,
@@ -17,11 +18,13 @@ import { validExpiry } from './lib/expiry';
 import {
   initFirebase,
   getServices,
+  fetchCaptureMetadata,
   syncCaptureMetadata,
   deleteCaptureMetadata,
   deleteAllUserMetadata,
   signOutFirebase,
 } from './lib/firebase';
+import { mergeRemoteMetadata } from './lib/metadataSync';
 import { initializeDeviceModel, extractCapture, probeNanoAvailability, type NanoAvailability } from './lib/ai';
 import { EMBEDDING_DIM, embed, normalize } from './lib/embeddings';
 import { detectProtection } from './lib/protection';
@@ -60,6 +63,8 @@ import Trash from './components/Trash';
 import DetailSheet from './components/DetailSheet';
 import Hud from './components/Hud';
 import Toast from './components/Toast';
+import DemoWalkthrough, { type DemoLoopProgress } from './components/DemoWalkthrough';
+import CloudExtractDialog from './components/CloudExtractDialog';
 
 interface ToastState {
   message: string;
@@ -81,6 +86,10 @@ export default function App() {
   const [recentQuestions, setRecentQuestions] = useState<string[]>([]);
   const [technicalDetails, setTechnicalDetails] = useState(false);
   const [previewEnabled, setPreviewEnabled] = useState(false);
+  const [cloudExtractConsent, setCloudExtractConsent] = useState(false);
+  const [cloudConsentOpen, setCloudConsentOpen] = useState(false);
+  const [pendingReExtractCapture, setPendingReExtractCapture] = useState<CaptureRecord | null>(null);
+  const [reExtracting, setReExtracting] = useState(false);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [busy, setBusy] = useState(false);
   const [askSeed, setAskSeed] = useState<string | undefined>(undefined);
@@ -95,6 +104,13 @@ export default function App() {
   const activeUidRef = useRef<string | undefined>(undefined);
   const [trashReturnTab, setTrashReturnTab] = useState<Tab>('forget');
   const [firebaseError, setFirebaseError] = useState<string | null>(null);
+  const [demoProgress, setDemoProgress] = useState<DemoLoopProgress>({
+    captured: false,
+    asked: false,
+    reviewed: false,
+    trashed: false,
+  });
+  const [demoGuideHidden, setDemoGuideHidden] = useState(false);
   const booted = useRef(false);
   const storageUsage = useStorageEstimate();
 
@@ -145,14 +161,15 @@ export default function App() {
     source: HudEvent['source'],
     latencyMs: number,
     detail?: string,
-    ownerUidOverride?: string,
+    callMode?: CallMode,
   ) => {
-    const ownerUid = ownerUidOverride ?? session?.uid;
+    const ownerUid = session?.uid;
     const event: HudEvent = {
       id: crypto.randomUUID(),
       at: new Date().toISOString(),
       label,
       source,
+      ...(callMode ? { callMode } : {}),
       latencyMs,
       detail,
       ...(ownerUid ? { ownerUid } : {}),
@@ -181,6 +198,7 @@ export default function App() {
       savedRecentQuestions,
       savedTechnical,
       savedPreview,
+      savedCloudExtract,
     ] = await Promise.all([
       getCaptures(uid),
       getProposals(uid),
@@ -193,6 +211,7 @@ export default function App() {
       getUserMeta<string[]>(uid, 'recentQuestions', []),
       getUserMeta<boolean>(uid, 'technicalDetails', false),
       getUserMeta<boolean>(uid, 'previewEnabled', false),
+      getUserMeta<boolean>(uid, 'cloudExtractConsent', false),
     ]);
 
     const syncUid = activeSession.mode === 'google' ? uid : undefined;
@@ -228,8 +247,20 @@ export default function App() {
       }),
     );
 
+    let workspaceCaptures = migratedCaptures;
+    if (activeSession.mode === 'google') {
+      const remoteDocs = await fetchCaptureMetadata(uid);
+      const { merged, added } = await mergeRemoteMetadata(migratedCaptures, remoteDocs, uid);
+      if (added.length) {
+        await Promise.all(
+          added.map((record) => saveCapture(record).catch((err) => console.warn('[store] save remote metadata failed', err))),
+        );
+        workspaceCaptures = merged;
+      }
+    }
+
     setSession(activeSession);
-    setCaptures(migratedCaptures);
+    setCaptures(workspaceCaptures);
     setProposals(currentProposals);
     setHudEvents(loadedHud);
     setLanguage(savedLang);
@@ -240,15 +271,16 @@ export default function App() {
     setRecentQuestions(savedRecentQuestions);
     setTechnicalDetails(savedTechnical);
     setPreviewEnabled(savedPreview);
+    setCloudExtractConsent(savedCloudExtract);
 
-    const fresh = scanForProposals(migratedCaptures, settings.duplicateThreshold, currentProposals).map((p) => ({
+    const fresh = scanForProposals(workspaceCaptures, settings.duplicateThreshold, currentProposals).map((p) => ({
       ...p,
       ownerUid: uid,
     }));
     for (const proposal of fresh) await saveProposal(proposal);
     if (fresh.length) setProposals([...currentProposals, ...fresh]);
 
-    await syncTagSuggestions(migratedCaptures, savedDismissed, savedRenamed);
+    await syncTagSuggestions(workspaceCaptures, savedDismissed, savedRenamed);
     if (purged.length) {
       setToast({ message: t(savedLang, 'purgedExpiredCount', { n: purged.length }) });
     }
@@ -313,6 +345,8 @@ export default function App() {
     setInspectedId(null);
     setDetailOrder([]);
     setToast(null);
+    setDemoProgress({ captured: false, asked: false, reviewed: false, trashed: false });
+    setDemoGuideHidden(false);
     await loadWorkspaceForSession(nextSession);
   };
 
@@ -328,6 +362,9 @@ export default function App() {
     setRenamedTagGroups({});
     setRecentQuestions([]);
     setTechnicalDetails(false);
+    setCloudExtractConsent(false);
+    setCloudConsentOpen(false);
+    setPendingReExtractCapture(null);
     setActiveTag(null);
     activeUidRef.current = undefined;
     setSelectedId(null);
@@ -350,7 +387,7 @@ export default function App() {
   const handleCapture = async (request: ExtractionRequest) => {
     setBusy(true);
     try {
-      const result = await extractCapture(request);
+      const result = await extractCapture(request, { allowCloudExtract: cloudExtractConsent });
       const extraction = result.extraction;
       const unextracted = Boolean(result.error);
       const trimmedText = request.text?.trim() || '';
@@ -410,7 +447,14 @@ export default function App() {
       }
       await syncTagSuggestions(allCaptures, dismissedTagGroups);
       void syncCaptureMetadata([capture], syncUid);
-      log(t(language, 'capturedOnDevice'), result.source, result.latencyMs, extractErrorText(result.error));
+      setDemoProgress((prev) => ({ ...prev, captured: true }));
+      log(
+        t(language, 'capturedOnDevice'),
+        result.source,
+        result.latencyMs,
+        extractErrorText(result.error),
+        result.callMode,
+      );
     } finally {
       setBusy(false);
     }
@@ -451,11 +495,13 @@ export default function App() {
       );
       setCaptures((prev) => prev.map((c) => result.sources.find((s) => s.id === c.id) || c));
     }
+    setDemoProgress((prev) => ({ ...prev, asked: true }));
     log(
       t(language, 'answered'),
       result.inferenceSource,
       result.latencyMs,
       result.error ? `${question.slice(0, 40)} — ${result.error}` : question.slice(0, 60),
+      result.callMode,
     );
     const clean = question.trim();
     const nextRecent = [clean, ...recentQuestions.filter((item) => item !== clean)].slice(0, 5);
@@ -486,6 +532,7 @@ export default function App() {
       void syncCaptureMetadata([updatedCapture], syncUid);
       await syncTagSuggestions(nextCaptures, dismissedTagGroups);
     }
+    setDemoProgress((prev) => ({ ...prev, reviewed: true }));
     setToast({
       message:
         decision === 'approve'
@@ -588,6 +635,7 @@ export default function App() {
     }
     void syncCaptureMetadata([restored], syncUid);
     await syncTagSuggestions(nextCaptures, dismissedTagGroups);
+    setDemoProgress((prev) => ({ ...prev, trashed: true }));
     setToast({ message: t(language, 'restored') });
   };
 
@@ -738,6 +786,107 @@ export default function App() {
     }
   };
 
+  const runReExtractCloud = async (capture: CaptureRecord) => {
+    setReExtracting(true);
+    try {
+      const result = await extractCapture(
+        {
+          type: capture.type,
+          imageDataUrl: capture.originalRef,
+          text: capture.derivedText || capture.summary,
+        },
+        { allowCloudExtract: true },
+      );
+      log(
+        t(language, 'capturedOnDevice'),
+        result.source,
+        result.latencyMs,
+        extractErrorText(result.error),
+        result.callMode,
+      );
+      if (result.error || !result.extraction) return;
+
+      const resolvedSummary = result.extraction.summary || capture.summary;
+      const resolvedEntities = result.extraction.entities;
+      const protectedReason =
+        capture.protectedReason ||
+        (await detectProtection(
+          {
+            type: capture.type,
+            summary: resolvedSummary,
+            entities: resolvedEntities,
+            derivedText: capture.derivedText,
+          },
+          capture.originalRef,
+        ));
+      const updated: CaptureRecord = {
+        ...capture,
+        summary: resolvedSummary,
+        entities: resolvedEntities,
+        expiryDate: validExpiry(result.extraction.expiryDate),
+        inferenceSource: result.source,
+        retentionState:
+          capture.retentionState === 'trashed'
+            ? 'trashed'
+            : protectedReason
+              ? 'protected'
+              : capture.retentionState,
+        ...(protectedReason ? { protectedReason } : {}),
+        embedding: await embed(
+          rebuildSearchText({
+            summary: resolvedSummary,
+            entities: resolvedEntities,
+            tags: capture.tags,
+            derivedText: capture.derivedText,
+          }) || 'capture',
+        ),
+      };
+      await saveCapture(updated);
+      const nextCaptures = captures.map((c) => (c.id === updated.id ? updated : c));
+      setCaptures(nextCaptures);
+      await syncTagSuggestions(nextCaptures, dismissedTagGroups);
+      void syncCaptureMetadata([updated], syncUid);
+    } finally {
+      setReExtracting(false);
+    }
+  };
+
+  const handleToggleCloudExtract = () => {
+    if (cloudExtractConsent) {
+      setCloudExtractConsent(false);
+      if (session?.uid) {
+        void setUserMeta(session.uid, 'cloudExtractConsent', false).catch((err) =>
+          console.warn('[store] setUserMeta(cloudExtractConsent) failed', err),
+        );
+      }
+      return;
+    }
+    setPendingReExtractCapture(null);
+    setCloudConsentOpen(true);
+  };
+
+  const handleRequestReExtractCloud = (capture: CaptureRecord) => {
+    if (!cloudExtractConsent) {
+      setPendingReExtractCapture(capture);
+      setCloudConsentOpen(true);
+      return;
+    }
+    return runReExtractCloud(capture);
+  };
+
+  const handleAcceptCloudExtract = () => {
+    setCloudExtractConsent(true);
+    setCloudConsentOpen(false);
+    if (session?.uid) {
+      void setUserMeta(session.uid, 'cloudExtractConsent', true).catch((err) =>
+        console.warn('[store] setUserMeta(cloudExtractConsent) failed', err),
+      );
+    }
+    const target = pendingReExtractCapture;
+    setPendingReExtractCapture(null);
+    if (target) void runReExtractCloud(target);
+  };
+
   if (!ready) {
     return (
       <div className="grid min-h-dvh place-items-center bg-bg">
@@ -784,6 +933,8 @@ export default function App() {
         onDeleteAccount={handleDeleteAccount}
         technical={technicalDetails}
         onToggleTechnical={toggleTechnical}
+        cloudExtract={cloudExtractConsent}
+        onToggleCloudExtract={getServices().ai ? handleToggleCloudExtract : undefined}
       />
       <div className="flex min-w-0 flex-1 flex-col">
       <DesktopTopBar
@@ -815,6 +966,8 @@ export default function App() {
             onDeleteAccount={handleDeleteAccount}
             technical={technicalDetails}
             onToggleTechnical={toggleTechnical}
+            cloudExtract={cloudExtractConsent}
+            onToggleCloudExtract={getServices().ai ? handleToggleCloudExtract : undefined}
           />
         </div>
       </header>
@@ -842,6 +995,20 @@ export default function App() {
             </button>
           </div>
         )}
+        {session.mode === 'demo' && !demoGuideHidden && (
+          <DemoWalkthrough
+            language={language}
+            progress={demoProgress}
+            onJump={(nextTab) => {
+              if (nextTab === 'trash') {
+                setTrashReturnTab(tab === 'trash' ? trashReturnTab : tab);
+                setDemoProgress((prev) => ({ ...prev, trashed: true }));
+              }
+              handleTabChange(nextTab);
+            }}
+            onDismiss={() => setDemoGuideHidden(true)}
+          />
+        )}
         {tab === 'memories' && (
           <Memories
             captures={captures}
@@ -849,6 +1016,7 @@ export default function App() {
             onCapture={handleCapture}
             onOpenDetail={openDetail}
             onAskAbout={askAbout}
+            onUpdateTags={handleUpdateTags}
             inspectedId={inspected?.id ?? null}
             onInspect={setInspectedId}
             previewEnabled={previewEnabled}
@@ -864,6 +1032,7 @@ export default function App() {
             onManualTrash={handleManualTrash}
             onOpenTrash={() => {
               setTrashReturnTab('memories');
+              setDemoProgress((prev) => ({ ...prev, trashed: true }));
               setTab('trash');
             }}
             trashDays={settings.trashRetentionDays}
@@ -873,6 +1042,9 @@ export default function App() {
             displayName={session.mode === 'google' ? session.displayName || session.email?.split('@')[0] : null}
             storageUsage={storageUsage}
             technical={technicalDetails}
+            aiAvailable={Boolean(getServices().ai)}
+            cloudExtractConsent={cloudExtractConsent}
+            onRequestCloudExtract={handleToggleCloudExtract}
           />
         )}
         {tab === 'ask' && (
@@ -882,6 +1054,7 @@ export default function App() {
             nanoStatus={nanoStatus}
             onAsk={handleAsk}
             onOpenDetail={(capture) => openDetail(capture)}
+            onQuickCapture={handleQuickCapture}
             busy={busy}
             captures={captures}
             tags={askTags}
@@ -906,8 +1079,10 @@ export default function App() {
             captures={captures}
             language={language}
             onDecide={handleDecide}
+            onOpenDetail={(capture) => openDetail(capture)}
             onOpenTrash={() => {
               setTrashReturnTab('forget');
+              setDemoProgress((prev) => ({ ...prev, trashed: true }));
               setTab('trash');
             }}
             onRestore={handleRestore}
@@ -926,7 +1101,14 @@ export default function App() {
         )}
         {technicalDetails && (
           <div className="mt-6">
-            <Hud events={hudEvents} language={language} demoMode={!getServices().ai} />
+            <Hud
+              events={hudEvents}
+              language={language}
+              demoMode={!getServices().ai}
+              captures={captures}
+              keptCount={proposals.filter((p) => p.decided === 'keep').length}
+              threshold={settings.retrievalThreshold}
+            />
           </div>
         )}
       </main>
@@ -946,9 +1128,21 @@ export default function App() {
           technical={technicalDetails}
           onUpdateTags={handleUpdateTags}
           onManualTrash={handleManualTrash}
+          onReExtractCloud={handleRequestReExtractCloud}
+          canCloudExtract={Boolean(getServices().ai)}
+          reExtracting={reExtracting}
           trashDays={settings.trashRetentionDays}
         />
       )}
+      <CloudExtractDialog
+        open={cloudConsentOpen}
+        language={language}
+        onAccept={handleAcceptCloudExtract}
+        onDecline={() => {
+          setCloudConsentOpen(false);
+          setPendingReExtractCapture(null);
+        }}
+      />
       {toast && (
         <Toast message={toast.message} language={language} onUndo={toast.undo} onDismiss={() => setToast(null)} />
       )}

@@ -17,6 +17,8 @@ interface Props {
   onDeleteAccount: () => Promise<void> | void;
   technical?: boolean;
   onToggleTechnical?: () => void;
+  cloudExtract?: boolean;
+  onToggleCloudExtract?: () => void;
 }
 
 export default function SideNav({
@@ -30,6 +32,8 @@ export default function SideNav({
   onDeleteAccount,
   technical = false,
   onToggleTechnical,
+  cloudExtract = false,
+  onToggleCloudExtract,
 }: Props) {
   const online = useOnlineStatus();
   const storageUsage = useStorageEstimate();
@@ -99,6 +103,8 @@ export default function SideNav({
           variant="card"
           technical={technical}
           onToggleTechnical={onToggleTechnical}
+          cloudExtract={cloudExtract}
+          onToggleCloudExtract={onToggleCloudExtract}
         />
       </div>
     </nav>

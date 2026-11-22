@@ -29,3 +29,15 @@ local search remain available.
 
 `UNVERIFIED — no live smoke-test log`; enforcement point is `extractCapture` in
 `src/lib/ai.ts`.
+
+## Amendment (2026-11-22)
+
+By owner decision, `extractCapture` keeps `ONLY_ON_DEVICE` as the default, and
+adds an **explicit per-device user agreement** (`cloudExtractConsent`, stored
+locally in IndexedDB user meta and never synced across devices). When the user
+explicitly accepts that agreement on the current device and is online,
+`extractCapture` runs `ONLY_IN_CLOUD` (`gemini-3.8-flash` / fallback
+`gemini-3.5-flash-lite`) via Firebase AI Logic with JSON schema output instead of
+relying on the local Nano model (which is unavailable on mobile/Android or may
+be lower quality). Originals still stay strictly on-device in IndexedDB and are
+never stored in Firebase Storage or Firestore.

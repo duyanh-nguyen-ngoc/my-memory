@@ -1,7 +1,7 @@
 # Verification
 
-- Owner: Duy · Last verified: 2026-11-21
-- Check commands: `npm run typecheck`, `npm run lint`, `npm test` (`26` tests across `8` suites in `tests/core.test.ts`), `npm run build`
+- Owner: Duy · Last verified: 2026-11-22
+- Check commands: `npm run typecheck`, `npm run lint`, `npm test` (`38` tests across `11` suites in `tests/core.test.ts`), `npm run build`
 - Live device / Console caveats: Automated unit and corpus tests verify local search, fail-closed claim verification, offline synthesis refusal, sensitive-entity detection, F1/F2/F4 forgetting + trash purge, auto-tagging, JPEG EXIF parsing, and editable embedding groups (reconcile/split/rename/move/remove). Physical Chrome 139+ Nano 4 hardware behavior, mobile gallery import, and Firebase Console configuration remain manual external checks.
 
 | Requirement | Component | Entity / Flow | Surface | Verified by |
@@ -22,6 +22,8 @@
 | Desktop workspace v2 (2026-11-21) | CMP-001…007 | UI-002…007 | desktop | Verified (unit/build): new date ranges, pagination and tag collections pass in `tests/core.test.ts`; typecheck/lint/build pass. UNVERIFIED visually: no browser for the full-width grid, Overview, compact filter bar or paging interaction. |
 | Preview/tag-lock/Ask suggestions (2026-11-21) | CMP-001…007 | UI-002, UI-003, UI-005 | desktop + mobile | Verified (unit/build): `pickInspected`, narrow tag-secret detection and `suggestQuestions` (empty library, expiry, secrets excluded, online tag totals, VI, no fixed phrases) pass — 33/33 tests; answer check and cloud redaction unchanged. UNVERIFIED visually: no browser for the panel in Overview or the suggestion chips. |
 | Expiry correctness (2026-11-21) | CMP-003 | ENT-001 | UI-003, UI-005 | Verified (unit): `validExpiry`/`captureExpiry` reject "null"/invalid dates; `verifyClaim` rejects "In null"; expiry question with no valid date returns Not found; valid dates answer with a numeric form that verifies. 34/34 tests pass. Storage repair of legacy `"null"` values runs on app open (code-verified, not device-verified). |
+| UI/UX improvement pass & Stage Two UX (2026-11-22) | CMP-001…007 | UI-001…007 | all screens | Verified (unit/build): `runLocalSelfCheck` and `LOCAL_LOOKUP` call-mode propagation pass in `tests/core.test.ts`; `npm run typecheck`, `npm run lint` (0 errors), `npm test` (36/36 tests across 11 suites), and `npm run build` (`index-BZiPyeZ7.js`) pass. UNVERIFIED visually: no live browser available for the 375px–1440px visual, popover, and Demo walkthrough check. |
+| Firestore metadata sync & per-device Cloud AI extraction consent (2026-11-22) | CMP-002, CMP-006 | ENT-001 / `cloudExtractConsent` | UI-002, UI-005, AccountMenu | Verified (unit/rules/build): `mergeRemoteMetadata` and `shouldUseCloudExtract` pass in `tests/core.test.ts`; `firestore.rules` compiled and released to Cloud Firestore; live Chrome/Android Cloud AI extraction requires manual device run. |
 
 ## Input coverage
 

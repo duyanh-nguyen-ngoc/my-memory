@@ -1,5 +1,6 @@
 export type CaptureType = 'photo' | 'voice' | 'note';
 export type InferenceSource = 'ON_DEVICE' | 'IN_CLOUD' | 'SIMULATED';
+export type CallMode = 'ONLY_ON_DEVICE' | 'ONLY_IN_CLOUD' | 'LOCAL_LOOKUP';
 export type RetentionState = 'active' | 'proposed' | 'trashed' | 'protected';
 export type Language = 'en' | 'vi';
 export type Tab = 'memories' | 'ask' | 'forget' | 'trash';
@@ -79,6 +80,7 @@ export interface AnswerResult {
   claims: Claim[];
   sources: CaptureRecord[];
   inferenceSource: InferenceSource;
+  callMode?: CallMode;
   latencyMs: number;
   intent: 'short' | 'long';
   notFound: boolean;
@@ -106,6 +108,7 @@ export interface HudEvent {
   at: string;
   label: string;
   source: InferenceSource;
+  callMode?: CallMode;
   latencyMs: number;
   detail?: string;
   ownerUid?: string;
@@ -135,6 +138,7 @@ export interface ExtractionRequest {
 export interface ExtractionResult {
   extraction: Extraction | null;
   source: InferenceSource;
+  callMode?: CallMode;
   latencyMs: number;
   error?: string;
 }

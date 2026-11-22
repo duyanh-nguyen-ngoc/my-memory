@@ -22,6 +22,7 @@ import {
 import type { AI } from 'firebase/ai';
 import type { AuthSession, CaptureRecord } from '../types';
 import { captureExpiry } from './expiry';
+import type { RemoteCaptureMetadata } from './metadataSync';
 import {
   enableFirestoreSync,
   firebaseConfig,
@@ -241,5 +242,28 @@ export async function deleteAllUserMetadata(uid: string, knownCaptureIds: string
     );
   } catch (error) {
     console.warn('[firebase] deleteAllUserMetadata failed', error);
+  }
+}
+
+export async function fetchCaptureMetadata(uid?: string): Promise<RemoteCaptureMetadata[]> {
+  if (!enableFirestoreSync || !uid || uid === 'demo') return [];
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) return [];
+  const firestore = services.firestore;
+  if (!firestore) return [];
+  try {
+    const { collection, getDocs } = await loadFirestoreSdk();
+    const snap = await Promise.race([
+      getDocs(collection(firestore, 'users', uid, 'captures')),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 2500)),
+    ]);
+    if (!snap) return [];
+    const docs: RemoteCaptureMetadata[] = [];
+    snap.forEach((docSnap) => {
+      docs.push(docSnap.data() as RemoteCaptureMetadata);
+    });
+    return docs;
+  } catch (error) {
+    console.warn('[firebase] fetchCaptureMetadata failed', error);
+    return [];
   }
 }

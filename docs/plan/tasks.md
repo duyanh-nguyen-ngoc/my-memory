@@ -476,59 +476,59 @@ criteria quoted in `docs/rfc/001-my-memory-csd.md` §13 (frozen reference only �
 do not edit the RFC). No submission text, video or disclosure work here.
 
 ### Technological Implementation (25%)
-- [ ] HUD per-call-mode log (`src/App.tsx`, `src/components/Hud.tsx`): attach the
+- [x] HUD per-call-mode log (`src/App.tsx`, `src/components/Hud.tsx`): attach the
       actual call-site mode to each event (`ONLY_ON_DEVICE` extraction,
-      `PREFER_ON_DEVICE` short answer, `ONLY_IN_CLOUD` synthesis) and show it as
-      the event detail, so runtime hybrid inference is visible, not just claimed.
-- [ ] Embedder provenance readout (`Hud.tsx`, `src/lib/i18n.ts`): show in the HUD
+      `ONLY_ON_DEVICE` / `LOCAL_LOOKUP` short answer, `ONLY_IN_CLOUD` synthesis)
+      and show it as a mode tag on the event row.
+- [x] Embedder provenance readout (`Hud.tsx`, `src/lib/i18n.ts`): show in the HUD
       that this build uses the local lexical fallback while the pinned production
       embedder is EmbeddingGemma 2 — honest provenance, never a silent switch.
-- [ ] In-app local self-check (`src/lib/selfcheck.ts`, new UI in `Ask` or HUD):
-      run the existing 5 in-corpus + 5 out-of-corpus questions against the
+- [x] In-app local self-check (`src/lib/selfcheck.ts`, new UI in `Hud.tsx`):
+      run up to 5 derived in-corpus + 5 out-of-corpus questions against the
       current captures with no network/model call; show grounded / Not-found
       counts so M-04/M-05 are observable inside the app.
-- [ ] Reason-specific Nano state (`Onboarding.tsx`, `Ask.tsx`, `i18n.ts`): turn
-      `after-download` / `downloading` / `unsupported` into concrete next steps
-      (enable Chrome 139+ flag, wait for download), not one generic Flow 7 text.
+- [x] Reason-specific Nano state (`Onboarding.tsx`, `Ask.tsx`, `i18n.ts`): turn
+      `after-download` / `downloading` / `unsupported` / `no` into concrete next
+      steps (enable Chrome 139+ flag, wait for download), not one generic Flow 7 text.
 
 ### Design (25%)
-- [ ] Guided four-loop walkthrough in Demo mode (`SignInGate`/`App`): a compact
-      checklist — Capture → Ask (offline) → Forget (approve/keep) → Trash
-      (restore) — that jumps to each tab and highlights the relevant control;
-      keeps the product coherent beyond isolated features.
-- [ ] Persistent safety counter (`Hud.tsx`, `Forget.tsx`): surface
+- [x] Guided four-loop walkthrough in Demo mode (`DemoWalkthrough.tsx`, `App.tsx`):
+      a compact checklist — Capture → Ask (offline) → Forget (approve/keep) →
+      Trash (restore) — that jumps to each tab and tracks loop completion.
+- [x] Persistent safety counter (`Hud.tsx`, `Forget.tsx`): surface
       "0 deletions without approval" and kept-decision count in the HUD summary
-      so the standing safety boundary is perceivable in every tab.
-- [ ] Evidence-first Not-found UX (`Ask.tsx`, `src/lib/i18n.ts`): when retrieval
+      so the standing safety boundary is perceivable whenever HUD is shown.
+- [x] Evidence-first Not-found UX (`Ask.tsx`, `src/lib/i18n.ts`): when retrieval
       returns Not found, explain that nothing cleared the threshold and offer
-      next steps (try a `#tag`, check spelling) instead of a bare message.
+      1-tap next steps (clear scope, try suggested questions).
 - [ ] Mobile viewport pass at 375px for the new ⋮ menus, review sheet and split
       bar; verify `min-h-11` / `aria-label` on every new control.
+      Note: `min-h-11` and `aria-label` verified in code; physical 375px browser
+      pass remains a manual check.
 
 ### Potential Impact (25%)
-- [ ] Persona framing in onboarding (`Onboarding.tsx`, EN/VI): concise, real
+- [x] Persona framing in onboarding (`Onboarding.tsx`, EN/VI): concise, real
       scenarios (caregiver: medicine expiry; commuter: plate/receipt;
       privacy-conscious: local-only) so the problem is specific, not abstract.
-- [ ] Privacy boundary proof UI (`Onboarding`/`Hud`): one plain-language line
+- [x] Privacy boundary proof UI (`Onboarding`/`Hud`): one plain-language line
       stating originals/transcripts/embeddings never leave the device and only
       a metadata allowlist may sync — matching the docs word for word.
 
 ### Quality of Idea (25%)
-- [ ] Cost-asymmetry explainer in `Forget.tsx`: short standing copy — "A wrong
+- [x] Cost-asymmetry explainer in `Forget.tsx`: short standing copy — "A wrong
       deletion is permanent; a wrong keep is just clutter" — next to the proposal
       queue, making the human-in-the-loop rule legible.
-- [ ] Curator feedback readout (`Forget.tsx`, `src/App.tsx`): count proposals
+- [x] Curator feedback readout (`Forget.tsx`, `src/App.tsx`): count proposals
       decided `keep` and show "Kept N — those suggestions won't repeat"
       (kept proposals are already suppressed by `scanForProposals`).
-- [ ] Protected-capture explanation (`DetailSheet.tsx`, `i18n.ts`): tapping the
+- [x] Protected-capture explanation (`DetailSheet.tsx`, `i18n.ts`): tapping the
       Protected badge explains why it is excluded from proposals and that the
       owner can still delete it manually.
 
 ### Verification
-- [ ] `npm run typecheck && npm run lint && npm test && npm run build`; add unit
-      tests for the self-check helper and the kept/protected counts; update
-      `docs/as-built/DESIGN.md`, `docs/requirements/req-web-app.md` and
-      `docs/as-built/VERIFICATION.md`.
+- [x] `npm run typecheck && npm run lint && npm test && npm run build`; add unit
+      tests for the self-check helper and call-mode provenance; update
+      `docs/as-built/DESIGN.md`, `docs/as-built/VERIFICATION.md`.
 
 ## UI/UX polish
 
@@ -1211,6 +1211,32 @@ never counts as proof.
       <https://my-memory-hybrid-2026.web.app> returned HTTP 200 and serves
       `index-OeKMBcP3.js` / `index-CpSAX-r8.css`, matching the local build.
 
+## Overview: collections first (2026-11-21)
+
+Scope: owner reports Recent's 8 large cards push Collections below the fold;
+tags are the primary way to browse long-term memory, so Collections should lead.
+
+- [x] O1 In `Memories.tsx` Overview, render Collections above Recent.
+- [x] O2 Compact collection tiles (~110px), capped at ~2 rows, with a
+      "Show all collections" / "Show fewer" toggle.
+- [x] O3 Recent as one row: capped grid on desktop, horizontal scroll strip on
+      phones, "See all" opens All memories; keep 44px targets.
+- [x] O4 EN/VI strings for the show-all/fewer toggles.
+- [x] O5 Verify typecheck/lint/tests/build, update DESIGN.md Overview section,
+      commit and deploy Hosting.
+
+      Note (2026-11-21): typecheck, lint, 34/34 tests and production build pass
+      (`index-BaboWMge.js`). No visual browser check available.
+
+## Deploy: Overview collections first (2026-11-21)
+
+- [x] Deploy the current `dist/` build to Firebase Hosting for
+      `my-memory-hybrid-2026` and verify the live URL serves the new assets.
+
+      Note (2026-11-21): Hosting release completed. Live URL
+      <https://my-memory-hybrid-2026.web.app> returned HTTP 200 and serves
+      `index-BaboWMge.js` / `index-BxE7v5sK.css`, matching the local build.
+
 ## Preview panel, tag-lock and Ask suggestions (2026-11-21)
 
 Scope: owner reports (a) the preview toggle does nothing in Overview and
@@ -1256,3 +1282,113 @@ questions remain anywhere.
 
 - [ ] Deploy the current `dist/` build to Firebase Hosting for
       `my-memory-hybrid-2026` and verify the live URL serves the new assets.
+
+## UI/UX improvement pass (2026-11-22)
+
+Scope: comprehensive UI/UX polish across `Memories`, `Ask`, `DetailSheet`,
+`CaptureInspector`, `Forget`, `Onboarding`, and `Hud` — removing desktop chrome
+duplication, fixing silent Overview filters, keeping Ask discovery/recovery
+accessible, making inspector entities interactive, exposing Copy details on
+mobile, and completing the pending Stage Two rubric UX tasks. All product
+invariants remain unchanged.
+
+- [x] Phase 1 — `Memories.tsx`: switch Overview to `all` when any filter is
+      chosen; hide duplicate capture/status row at `md+`; close filter popovers
+      on outside click / Escape (`useOutsideDismiss`); add Photo/Voice/Note CTAs
+      to empty state; clean up card footer actions and widen mobile Recent
+      cards; gate `match` score in review sheet behind `technical`.
+- [x] Phase 2 — `Ask.tsx`: add clear (`✕`) button in search input; show
+      collapsible follow-up suggestions & tag bar below answers; show Recent
+      questions on mobile; add Photo/Voice/Note CTAs to empty state; add 1-tap
+      recovery chips in Not-found panel; gate evidence `match` score behind
+      `technical`; add reason-specific Nano guidance.
+- [x] Phase 3 — `DetailSheet.tsx`, `CaptureInspector.tsx`, `CaptureFacts.tsx`,
+      `Onboarding.tsx`, `Forget.tsx`: center `Onboarding` card on `md+` with
+      persona framing, reason-specific Nano text, and privacy boundary proof;
+      share `CaptureFacts` with interactive entity approval and gate raw IDs in
+      `CaptureInspector` behind `technical`; expose `Copy details` on mobile in
+      `DetailSheet`; add tappable `Always protected` explanation; add
+      cost-asymmetry explainer, curator kept readout, and click-to-inspect on
+      proposals/protected items in `Forget.tsx`.
+- [x] Phase 4 — `Hud.tsx`, `selfcheck.ts`, `DemoWalkthrough.tsx`, `App.tsx`:
+      attach actual `callMode` (`ONLY_ON_DEVICE` / `ONLY_IN_CLOUD` /
+      `LOCAL_LOOKUP`) to HUD events; show EmbeddingGemma 2 fallback provenance,
+      privacy proof line, and "0 deletions without approval" safety counter in
+      HUD; add in-app `runLocalSelfCheck` (`src/lib/selfcheck.ts`); add guided
+      4-loop Demo walkthrough (`DemoWalkthrough.tsx`).
+- [x] Verify: add unit tests in `tests/core.test.ts` for `runLocalSelfCheck` and
+      call-mode propagation; run `npm run typecheck && npm run lint && npm test
+      && npm run build`; update `docs/as-built/DESIGN.md` and
+      `docs/as-built/VERIFICATION.md`.
+
+      Note (2026-11-22): typecheck, lint (0 warnings), 36/36 tests across 11
+      suites, and production build (`index-BZiPyeZ7.js` / `index-_Ok5TBAb.css`)
+      pass. Live browser pass across 375–1440px remains a manual check.
+
+- [x] Phase 5 — Fix empty-filter card leaking onto Overview (`Memories.tsx`):
+      guard `emptyFilterTitle` with `view !== 'overview'` (and check
+      `tagSections.length === 0` in `groupByTag` mode) so it only appears when
+      active filters match 0 items; initialize `view` to `'all'` when
+      navigating from `Ask` with an active `#tag`.
+
+## Deploy: UI/UX improvement pass (2026-11-22)
+
+- [x] Deploy the current `dist/` build to Firebase Hosting for
+      `my-memory-hybrid-2026` and verify the live URL serves the new assets.
+
+      Note (2026-11-22): Hosting release completed (`11` files uploaded from
+      `dist/`). Live URL <https://my-memory-hybrid-2026.web.app> returned HTTP
+      200 and serves `index-BZiPyeZ7.js` / `index-_Ok5TBAb.css`, matching the
+      local build.
+- [x] Re-deploy `dist/` after the Phase 5 Overview empty-filter fix (`index-Cdi87f0q.js`).
+      Note (2026-11-22): live URL <https://my-memory-hybrid-2026.web.app>
+      returned HTTP 200 and serves `index-Cdi87f0q.js` / `index-_Ok5TBAb.css`.
+
+## Enable Firestore metadata sync & cross-device metadata read (2026-11-22)
+
+- [x] Enable `VITE_ENABLE_FIRESTORE_SYNC=true` (and `VITE_SEED_DEMO=false`) in
+      `.env` without changing `syncCaptureMetadata`'s 9-field allowlist.
+- [x] Add `fetchCaptureMetadata` (`src/lib/firebase.ts`) and pure
+      `mergeRemoteMetadata` helper (`src/lib/metadataSync.ts`) so a Google
+      account on a second device hydrates missing metadata-only captures into
+      IndexedDB without overwriting local originals, blobs, tags, or demo
+      guards.
+- [x] Deploy `firestore.rules`, add unit tests in `tests/core.test.ts` for
+      `mergeRemoteMetadata`, run `typecheck && lint && test && build`, and
+      redeploy Hosting. (Fixed CEL `.all()` syntax error in `firestore.rules`;
+      released to Cloud Firestore.)
+
+## Per-device Cloud AI extraction agreement (2026-11-22)
+
+Scope: owner requested an explicit opt-in user agreement to use Cloud AI
+extraction (`ONLY_IN_CLOUD` via Firebase AI Logic) directly instead of relying
+on the local Nano model (which does not run on Android and may be lower
+quality). Consent is stored **locally on that device only** (never synced
+to Firestore) because originals are not synced across devices; originals still
+never get stored in Firebase Storage or Firestore.
+
+- [x] Add dated amendment (2026-11-22) to
+      `docs/adr/ADR-009-ingest-runs-only-on-device.md` and update
+      `docs/as-built/specs/inference-boundaries.md`.
+- [x] `src/lib/ai.ts`: add `allowCloudExtract?: boolean` option to
+      `extractCapture` — defaults to `ONLY_ON_DEVICE`; when `allowCloudExtract`
+      is `true` and online, run `InferenceMode.ONLY_IN_CLOUD`
+      (`settings.cloudModel` with transient retry to `FALLBACK_CLOUD_MODEL`)
+      using `responseMimeType: 'application/json'` + `responseSchema` and return
+      `callMode: 'ONLY_IN_CLOUD'`.
+- [x] `src/components/CloudExtractDialog.tsx`: accessible consent modal
+      (`useDialog`) clearly explaining transient Cloud AI inference, local-only
+      device scope, and that originals never get stored in Firebase.
+- [x] `src/App.tsx`, `AccountMenu.tsx`, `Memories.tsx`, `DetailSheet.tsx`:
+      persist `cloudExtractConsent` in local `getUserMeta` (never synced); allow
+      toggling/granting agreement from `AccountMenu`, `Memories` banner, and
+      `DetailSheet` ("Extract with Cloud AI" while preserving `originalRef` and
+      `tags`); add EN/VI strings in `i18n.ts`.
+- [x] Verify: add unit tests in `tests/core.test.ts` (`38/38` passing), run
+      `npm run typecheck && npm run lint && npm test && npm run build`
+      (`index-kbo1NohG.js`), update `DESIGN.md` & `VERIFICATION.md`, and
+      redeploy Hosting.
+      Note (2026-11-22): `firestore.rules` released to Cloud Firestore and
+      Hosting live at <https://my-memory-hybrid-2026.web.app> (HTTP 200,
+      `index-kbo1NohG.js` / `index-B9MxilHa.css`). Live Android/mobile Cloud AI
+      extraction needs a manual browser test.

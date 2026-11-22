@@ -4,7 +4,13 @@ import type { CaptureRecord } from '../src/types';
 import { embed, contentWords } from '../src/lib/embeddings';
 import { isLongSynthesisQuestion, searchCaptures, tagBrowseTarget } from '../src/lib/search';
 import { buildAnswer, extractNumberTokens, verifyClaim } from '../src/lib/answer';
-import { hasSensitiveEntities, isSensitiveEntity, isTransientAiError, withTimeout } from '../src/lib/ai';
+import {
+  hasSensitiveEntities,
+  isSensitiveEntity,
+  isTransientAiError,
+  shouldUseCloudExtract,
+  withTimeout,
+} from '../src/lib/ai';
 import {
   applyDecision,
   moveToTrash,
@@ -20,6 +26,8 @@ import { formatBytes } from '../src/lib/storage';
 import { tagCollections, recentCaptures, pickInspected } from '../src/lib/collections';
 import { buildCopyText, askSuggestions } from '../src/lib/captureView';
 import { suggestQuestions } from '../src/lib/askSuggestions';
+import { runLocalSelfCheck } from '../src/lib/selfcheck';
+import { mergeRemoteMetadata } from '../src/lib/metadataSync';
 import { validExpiry, captureExpiry, formatExpiry } from '../src/lib/expiry';
 import { settings } from '../src/lib/config';
 
@@ -678,5 +686,76 @@ describe('local Ask suggestions', () => {
     for (const q of suggestQuestions([demo], 'en')) {
       assert.doesNotMatch(q.question, /license plate|lunch receipt|mum's medicine/i);
     }
+  });
+});
+
+describe('local self-check and call-mode provenance', () => {
+  it('runs the local self-check with grounded in-corpus and refused out-of-corpus counts', async () => {
+    const corpus = await createCorpus();
+    const res = await runLocalSelfCheck(corpus, 0.28);
+    assert.ok(res.inCorpusTotal > 0 && res.inCorpusTotal <= 5);
+    assert.equal(res.inCorpusGrounded, res.inCorpusTotal);
+    assert.equal(res.outCorpusTotal, 5);
+    assert.equal(res.outCorpusNotFound, 5);
+  });
+
+  it('attaches LOCAL_LOOKUP callMode to local and tag-browse answers', async () => {
+    const corpus = await createCorpus();
+    const shortRes = await buildAnswer('wifi password', corpus, 0.28);
+    assert.equal(shortRes.callMode, 'LOCAL_LOOKUP');
+    const tagRes = await buildAnswer('What do I have about receipts?', corpus, 0, { browseTag: 'receipts' });
+    assert.equal(tagRes.callMode, 'LOCAL_LOOKUP');
+  });
+
+  it('merges remote metadata without overwriting local originals and skips demo uid', async () => {
+    const local = await makeCapture({
+      id: 'cap_local',
+      type: 'photo',
+      summary: 'Local original summary',
+      originalRef: 'data:image/png;base64,abc',
+      tags: ['keep-tag'],
+    });
+    const remote = [
+      {
+        id: 'cap_local',
+        type: 'photo' as const,
+        capturedAt: '2026-11-10T10:00:00.000Z',
+        summary: 'Remote overwrite attempt',
+        entities: ['other'],
+        expiryDate: null,
+        language: 'en' as const,
+        inferenceSource: 'ON_DEVICE' as const,
+        retentionState: 'active' as const,
+      },
+      {
+        id: 'cap_remote',
+        type: 'note' as const,
+        capturedAt: '2026-11-12T10:00:00.000Z',
+        summary: 'Remote pharmacy note — Paracetamol',
+        entities: ['Paracetamol'],
+        expiryDate: '2027-05',
+        language: 'en' as const,
+        inferenceSource: 'ON_DEVICE' as const,
+        retentionState: 'active' as const,
+      },
+    ];
+    const demoSkipped = await mergeRemoteMetadata([local], remote, 'demo');
+    assert.equal(demoSkipped.added.length, 0);
+
+    const { merged, added } = await mergeRemoteMetadata([local], remote, 'user_123');
+    assert.equal(added.length, 1);
+    assert.equal(added[0].id, 'cap_remote');
+    assert.equal(added[0].ownerUid, 'user_123');
+    assert.ok(added[0].protectedReason);
+    assert.equal(added[0].originalRef, undefined);
+    const localKept = merged.find((c) => c.id === 'cap_local')!;
+    assert.equal(localKept.originalRef, 'data:image/png;base64,abc');
+    assert.deepEqual(localKept.tags, ['keep-tag']);
+  });
+
+  it('allows cloud extraction only with explicit device consent and online connectivity', () => {
+    assert.equal(shouldUseCloudExtract(false, true), false);
+    assert.equal(shouldUseCloudExtract(true, false), false);
+    assert.equal(shouldUseCloudExtract(true, true), true);
   });
 });

@@ -1,7 +1,7 @@
 # My Memory — UI/UX & Interaction Design (As-Built)
 
-- Owner: Duy · Last verified: 2026-11-21 · Against HEAD: `757b795` plus the
-  uncommitted 2026-11-21 desktop-prototype implementation
+- Owner: Duy · Last verified: 2026-11-22 · Against HEAD: `757b795` plus the
+  2026-11-21/2026-11-22 UI/UX improvement pass
 - Copy / i18n single source: `src/lib/i18n.ts`
 - Visual tokens: `docs/as-built/design-system.md`
 - Historical interaction spec: `docs/rfc/002-ux-interaction-loops.md`
@@ -43,9 +43,11 @@ dividers made a long-term memory scroll forever:
 - The compact sticky filter bar holds type, date, tag picker, Group-by-tag and
   a suggestions / trash badge; an active-filter summary row appears when a
   filter is on.
-- The landing view is **Overview**: a Recent row (~8) plus one tile per tag
-  (cover, count, last updated) and an Untagged tile. Clicking a tag opens a
-  collection grid.
+- The landing view is **Overview**, with **Collections first**: compact tiles
+  (cover, `#tag`, count) plus an Untagged tile, capped at 8 with a
+  "Show all" toggle. Recent sits below as a single row — a capped grid on
+  desktop and a horizontal scroll strip on phones — with "See all" opening the
+  All memories view. Clicking a tag opens a collection grid.
 - Capture cards are Keep-style: image/illustration on top, title, two lines of
   text, tags and date; actions appear on hover/focus and stay visible on touch.
 - The right-hand preview panel is now opt-in (off by default); clicking a card
@@ -91,12 +93,50 @@ name only for Google accounts (Demo mode has no name), and the big heading is
 as "Saved photo" / "Saved voice" / "Saved note" rather than by an ID suffix.
 
 A local `technicalDetails` user meta setting, off by default, is toggled in the
-account menu. With it on: the telemetry HUD, match scores, response times,
-account uid, storage estimate, raw source labels ("On device" / "In cloud" /
-"Local lookup") and memory IDs appear. With it off, answers still state plainly
-whether they were answered on this device or with cloud help, and "Not found"
-stays explicit. The browser-wide storage figure is never shown as a memory
-count, since it covers all site storage.
+account menu. With it on: the telemetry HUD (with per-call mode labels
+`ONLY_ON_DEVICE`/`ONLY_IN_CLOUD`/`LOCAL_LOOKUP`, EmbeddingGemma 2 fallback
+provenance, persistent "0 deletions without approval" safety counter, and the
+offline local self-check runner), match scores, response times, account uid,
+storage estimate, raw source labels ("On device" / "In cloud" / "Local lookup")
+and memory IDs appear. With it off, answers still state plainly whether they
+were answered on this device or with cloud help, and "Not found" stays explicit.
+The browser-wide storage figure is never shown as a memory count, since it
+covers all site storage.
+
+### UI/UX improvement pass (2026-11-22)
+
+- **Memories:** selecting any filter (type, date, tag, or Group by tag) from
+  Overview switches automatically to `All memories` so filters never appear
+  inert; filter popovers dismiss on outside click and Escape; desktop hides the
+  redundant body capture/status row already present in `DesktopTopBar` and
+  `SideNav`; empty-library state exposes Photo / Record / Note CTAs; card footers
+  avoid duplicate detail icons and widen mobile horizontal Recent cards.
+- **Ask:** the search pill includes a clear (`✕`) reset button; a collapsible
+  "More ideas" toggle keeps suggestions and tag filters accessible after an
+  answer; Not-found panels offer 1-tap recovery (clear tag scope or try
+  suggested questions); `Recent questions` displays on mobile as well as desktop;
+  empty-library state links directly to Photo / Record / Note capture; Nano
+  warnings tailor guidance to `downloading`, `after-download`, `unsupported`,
+  and `no`.
+- **Detail, Inspector, Onboarding & Forget:** `Onboarding` renders as a centred
+  card on `md+` with caregiver/commuter/privacy persona framing, reason-specific
+  Nano hints, and the verbatim privacy boundary line; `CaptureFacts` is shared
+  with `CaptureInspector` so entity-to-tag approval works in the preview panel
+  too; `DetailSheet` exposes `Copy details` on mobile/tablet and makes the
+  `Always protected` badge toggle an inline explanation; `Forget` adds the
+  cost-asymmetry note, curator kept-count readout, and click-to-inspect on
+  proposals and protected items; Demo mode shows a dismissible 4-loop guided
+  walkthrough (`DemoWalkthrough`).
+- **Firestore metadata sync & per-device Cloud AI extraction (2026-11-22):**
+  `fetchCaptureMetadata` / `mergeRemoteMetadata` hydrate remote 9-field
+  metadata records onto a second device on Google sign-in without overwriting
+  local originals (`CaptureMedia` displays a metadata-only notice when no local
+  media exists). Separately, `CloudExtractDialog` lets the user grant or revoke
+  a **device-local** agreement (`cloudExtractConsent` in IndexedDB meta, never
+  synced) via `AccountMenu`, `Memories`, or `DetailSheet` (`Extract with Cloud AI`),
+  using Firebase Cloud AI (`ONLY_IN_CLOUD` with `responseSchema`) for extraction
+  instead of relying on the local Nano model while keeping originals strictly out
+  of Firebase Storage and Firestore.
 
 Prototype elements that are deliberately not implemented: GPS/camera EXIF
 fields, an Ask microphone, invented confidence or neural-index badges,

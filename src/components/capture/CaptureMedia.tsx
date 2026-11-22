@@ -47,14 +47,21 @@ export default function CaptureMedia({ capture, language, onExpand, fit = 'cover
           <span className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-teal" /> {t(language, 'originalAudioProof')}
         </span>
         <Mic size={36} className="mt-3" />
-        {audioUrl && <audio controls src={audioUrl} preload="metadata" className="mt-3 w-full" />}
+        {audioUrl ? (
+          <audio controls src={audioUrl} preload="metadata" className="mt-3 w-full" />
+        ) : (
+          <p className="mt-2 text-center text-[11px] font-semibold text-ink2">{t(language, 'metadataOnlyNotice')}</p>
+        )}
       </div>
     );
   }
 
   return (
-    <div className={`grid h-40 place-items-center rounded-2xl ${TYPE_STYLE[capture.type]}`}>
+    <div className={`flex h-40 flex-col items-center justify-center gap-2 rounded-2xl px-4 text-center ${TYPE_STYLE[capture.type]}`}>
       {capture.type === 'note' ? <NotepadText size={44} /> : <Image size={44} />}
+      {capture.type === 'photo' && !capture.originalRef && (
+        <span className="text-[11px] font-semibold text-ink2">{t(language, 'metadataOnlyNotice')}</span>
+      )}
     </div>
   );
 }

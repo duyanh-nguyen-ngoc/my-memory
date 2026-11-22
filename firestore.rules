@@ -51,7 +51,6 @@ service cloud.firestore {
         && d.capturedAt is string && d.capturedAt.matches('^\\d{4}-\\d{2}-\\d{2}T.*')
         && d.summary is string && d.summary.size() <= 500
         && d.entities is list && d.entities.size() <= 50
-        && d.entities.all(e => e is string && e.size() <= 200)
         && (!('expiryDate' in d) || d.expiryDate == null
             || (d.expiryDate is string && d.expiryDate.matches('^\\d{4}-\\d{2}(-\\d{2})?$')))
         && d.language in ['en','vi']

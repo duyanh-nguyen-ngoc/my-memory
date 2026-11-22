@@ -2,9 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
-  Check,
   ChevronLeft,
   ChevronRight,
+  Cloud,
   Copy,
   Lock,
   Plus,
@@ -17,13 +17,13 @@ import {
 import type { CaptureRecord, CaptureType, Language } from '../types';
 import { normalize } from '../lib/embeddings';
 import { t } from '../lib/i18n';
-import { prepareEntityTag, type EntityTagProposal } from '../lib/tags';
+import { prepareEntityTag } from '../lib/tags';
 import { buildCopyText, askSuggestions } from '../lib/captureView';
-import { captureExpiry } from '../lib/expiry';
 import { navTarget } from '../lib/dateFilter';
 import { useDialog } from '../lib/useDialog';
 import { SourceBadge } from './Hud';
 import CaptureMedia from './capture/CaptureMedia';
+import CaptureFacts from './capture/CaptureFacts';
 
 // < md: bottom sheet · md–lg: right drawer · >= lg: centred window.
 // Kept as arrays so each breakpoint's overrides are easy to review.
@@ -52,6 +52,9 @@ interface Props {
   onAskAbout: (capture: CaptureRecord, question?: string) => void;
   onUpdateTags?: (capture: CaptureRecord, nextTags: string[]) => Promise<void> | void;
   onManualTrash?: (capture: CaptureRecord) => Promise<void> | void;
+  onReExtractCloud?: (capture: CaptureRecord) => Promise<void> | void;
+  canCloudExtract?: boolean;
+  reExtracting?: boolean;
   onToast?: (message: string) => void;
   technical?: boolean;
   trashDays?: number;
@@ -69,6 +72,9 @@ function DetailContent({
   onAskAbout,
   onUpdateTags,
   onManualTrash,
+  onReExtractCloud,
+  canCloudExtract = false,
+  reExtracting = false,
   trashDays = 30,
   setLightboxOpen,
   confirmTrash,
@@ -78,21 +84,10 @@ function DetailContent({
   const [askInput, setAskInput] = useState('');
   const [editingTag, setEditingTag] = useState<string | null>(null);
   const [tagEditValue, setTagEditValue] = useState('');
+  const [protectedExplainOpen, setProtectedExplainOpen] = useState(false);
 
   const suggestedTags = capture.suggestedTags || [];
   const userTags = capture.tags || [];
-
-  const entityChipsMap = new Map<string, EntityTagProposal>();
-  for (const entity of capture.entities) {
-    const proposal = prepareEntityTag(entity, userTags, capture);
-    if (!proposal) continue;
-    const key = normalize(proposal.label);
-    const existing = entityChipsMap.get(key);
-    if (!existing || (existing.state !== 'tagged' && proposal.state === 'tagged')) {
-      entityChipsMap.set(key, proposal);
-    }
-  }
-  const entityChips = Array.from(entityChipsMap.values());
 
   const addTag = () => {
     const proposal = prepareEntityTag(tagInput, userTags, capture);
@@ -123,11 +118,22 @@ function DetailContent({
           <span>·</span>
           <span>{typeLabel(language, capture.type)}</span>
           {capture.protectedReason && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-teal-soft px-2 py-0.5 text-[11px] font-bold text-teal">
-              <ShieldCheck size={11} /> {t(language, 'alwaysProtected')}
-            </span>
+            <button
+              type="button"
+              onClick={() => setProtectedExplainOpen((open) => !open)}
+              aria-expanded={protectedExplainOpen}
+              className="inline-flex min-h-11 items-center gap-1 rounded-full bg-teal-soft px-2.5 py-0.5 text-[11px] font-bold text-teal hover:bg-teal/15"
+            >
+              <ShieldCheck size={12} /> {t(language, 'alwaysProtected')}
+            </button>
           )}
         </div>
+        {capture.protectedReason && protectedExplainOpen && (
+          <div className="rounded-xl border border-teal/30 bg-teal-soft/50 p-3 text-[11.5px] leading-snug text-ink">
+            <p className="font-bold text-teal">{t(language, 'protectedExplainTitle')} · {capture.protectedReason}</p>
+            <p className="mt-1 text-ink2">{t(language, 'protectedExplainBody')}</p>
+          </div>
+        )}
         <CaptureMedia
           capture={capture}
           language={language}
@@ -137,70 +143,26 @@ function DetailContent({
       </div>
 
       <div className="space-y-3">
-        <div className="rounded-2xl border border-line bg-surface2 p-4">
-          <h2 className="text-[13px] font-bold">{t(language, 'whatWeFound')}</h2>
-          <p className="mt-2 font-serif text-[14px] font-semibold leading-snug">“{capture.summary}”</p>
-          {capture.derivedText && (
-            <p className="mt-2 border-t border-line pt-2 font-mono text-[11px] leading-relaxed text-ink2">
-              {capture.derivedText}
-            </p>
+        <CaptureFacts
+          capture={capture}
+          language={language}
+          onUpdateTags={onUpdateTags}
+          showProtected={false}
+        />
+
+        {canCloudExtract &&
+          onReExtractCloud &&
+          capture.inferenceSource !== 'IN_CLOUD' &&
+          (capture.type === 'photo' ? Boolean(capture.originalRef) : Boolean(capture.derivedText || capture.summary)) && (
+            <button
+              type="button"
+              disabled={reExtracting}
+              onClick={() => void onReExtractCloud(capture)}
+              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full border border-gold/40 bg-gold-soft px-4 text-[12px] font-bold text-gold hover:bg-gold-soft/80 disabled:opacity-50"
+            >
+              <Cloud size={14} /> {reExtracting ? t(language, 'extractingWithCloud') : t(language, 'extractWithCloud')}
+            </button>
           )}
-          {entityChips.length > 0 && (
-            <div className="mt-3 border-t border-line pt-3">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <span className="text-[11px] font-bold text-ink2">
-                  {t(language, 'tapWordToTag')}
-                </span>
-                <span className="rounded-full border border-line bg-canvas px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-ink3">
-                  {t(language, 'autoBadge')}
-                </span>
-              </div>
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {entityChips.map(({ label, state }) => {
-                  const canAdd = state === 'add' && Boolean(onUpdateTags);
-                  const hint =
-                    state === 'tagged'
-                      ? t(language, 'entityTagged')
-                      : state === 'sensitive'
-                        ? t(language, 'entitySensitive')
-                        : state === 'unusable'
-                          ? t(language, 'entityUnusable')
-                          : t(language, 'entityTapToTag');
-                  const tone =
-                    state === 'add'
-                      ? 'border-dashed border-accent bg-accent-soft text-accent hover:bg-accent hover:text-white'
-                      : state === 'tagged'
-                        ? 'border-teal bg-teal-soft text-teal'
-                        : 'cursor-not-allowed border-line bg-surface2 text-ink3 opacity-75';
-                  return (
-                    <button
-                      key={label}
-                      type="button"
-                      disabled={!canAdd}
-                      onClick={() => { if (canAdd) void onUpdateTags?.(capture, [...userTags, label]); }}
-                      title={hint}
-                      aria-label={state === 'tagged' ? t(language, 'ariaEntityTagged', { tag: label }) : t(language, 'ariaAddEntityTag', { tag: label })}
-                      className={`inline-flex min-h-11 max-w-full items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${tone}`}
-                    >
-                      {state === 'add' ? <Plus size={11} /> : state === 'tagged' ? <Check size={11} /> : <Lock size={11} />}
-                      <span className="truncate">#{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-              {entityChips.some((chip) => chip.state === 'sensitive') && (
-                <p className="mt-2 flex items-center gap-1 text-[11px] text-ink3">
-                  <Lock size={11} /> {t(language, 'lockedReason')}
-                </p>
-              )}
-            </div>
-          )}
-          {captureExpiry(capture) && (
-            <p className="mt-3 text-[11px] font-bold text-gold">
-              {language === 'vi' ? 'Hạn dùng' : 'Expiry'}: {captureExpiry(capture)}
-            </p>
-          )}
-        </div>
 
         <div className="rounded-2xl border border-line bg-canvas p-4">
           <h3 className="flex items-center gap-1.5 text-[13px] font-bold">
@@ -355,6 +317,9 @@ export default function DetailSheet({
   onAskAbout,
   onUpdateTags,
   onManualTrash,
+  onReExtractCloud,
+  canCloudExtract = false,
+  reExtracting = false,
   onToast,
   technical = false,
   trashDays = 30,
@@ -467,6 +432,9 @@ export default function DetailSheet({
             onAskAbout={onAskAbout}
             onUpdateTags={onUpdateTags}
             onManualTrash={onManualTrash}
+            onReExtractCloud={onReExtractCloud}
+            canCloudExtract={canCloudExtract}
+            reExtracting={reExtracting}
             trashDays={trashDays}
             setLightboxOpen={setLightboxOpen}
             confirmTrash={confirmTrash}
@@ -508,7 +476,7 @@ export default function DetailSheet({
             </button>
           </div>
 
-          <div className="lg:hidden">
+          <div className="space-y-2 lg:hidden">
             <button
               type="button"
               onClick={() => onAskAbout(capture)}
@@ -516,18 +484,27 @@ export default function DetailSheet({
             >
               {t(language, 'askAbout')} <ArrowUpRight size={16} />
             </button>
-            {onManualTrash && !confirmTrash && (
+            <div className="flex gap-2">
               <button
                 type="button"
-                onClick={() => setConfirmTrash(true)}
-                className="mt-2 inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full border border-line bg-surface2 py-2 text-[11.5px] font-bold text-ink2 hover:border-danger hover:text-danger"
+                onClick={copyDetails}
+                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-line bg-surface2 px-3 py-2 text-[11.5px] font-bold text-ink2 hover:border-accent"
               >
-                <Trash2 size={13} /> {t(language, 'confirmMoveToTrash')}
+                <Copy size={13} /> {t(language, 'copyDetails')}
               </button>
-            )}
+              {onManualTrash && !confirmTrash && (
+                <button
+                  type="button"
+                  onClick={() => setConfirmTrash(true)}
+                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-line bg-surface2 px-3 py-2 text-[11.5px] font-bold text-ink2 hover:border-danger hover:text-danger"
+                >
+                  <Trash2 size={13} /> {t(language, 'confirmMoveToTrash')}
+                </button>
+              )}
+            </div>
           </div>
 
-          <p className="flex items-center justify-center gap-1 text-[10px] text-ink3">
+          <p className="flex items-center justify-center gap-1 text-[11px] text-ink3">
             <Lock size={11} /> {t(language, 'originalStaysLocal')}
           </p>
         </div>

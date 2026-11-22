@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CheckCircle2, Clock3, Image, Mic, NotepadText, RotateCcw, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, Clock3, Image, Mic, NotepadText, RotateCcw, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 import type { CaptureRecord, Decision, ForgetProposal, Language } from '../types';
 import { t } from '../lib/i18n';
 
@@ -8,6 +8,7 @@ interface Props {
   captures: CaptureRecord[];
   language: Language;
   onDecide: (proposal: ForgetProposal, decision: Decision) => void;
+  onOpenDetail?: (capture: CaptureRecord) => void;
   onOpenTrash: () => void;
   onRestore: (capture: CaptureRecord) => Promise<void> | void;
   trashDays: number;
@@ -18,7 +19,16 @@ function daysLeft(capture: CaptureRecord, fallback: number): number {
   return Math.max(0, Math.ceil((new Date(capture.purgeAt).getTime() - Date.now()) / 86_400_000));
 }
 
-export default function Forget({ proposals, captures, language, onDecide, onOpenTrash, onRestore, trashDays }: Props) {
+export default function Forget({
+  proposals,
+  captures,
+  language,
+  onDecide,
+  onOpenDetail,
+  onOpenTrash,
+  onRestore,
+  trashDays,
+}: Props) {
   const pending = proposals.filter((p) => !p.decided);
   const kept = proposals.filter((p) => p.decided === 'keep').length;
   const trashedCaptures = captures.filter((c) => c.retentionState === 'trashed');
@@ -60,13 +70,20 @@ export default function Forget({ proposals, captures, language, onDecide, onOpen
 
       <div className="flex min-w-0 flex-col gap-5">
         <section className="space-y-3">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="flex items-center gap-1.5 text-[14px] font-bold">
               <Sparkles size={16} className="text-accent" /> {t(language, 'reviewQueue')}
             </h2>
             <span className="rounded-full bg-surface2 px-2 py-0.5 text-[11px] font-semibold text-ink2">
               {pending.length} {language === 'vi' ? 'mục' : 'items'}
             </span>
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-surface2 px-3 py-2 text-[11.5px] text-ink2">
+            <span>{t(language, 'forgetCostAsymmetry')}</span>
+            {kept > 0 && (
+              <span className="font-bold text-teal">{t(language, 'forgetKeptReadout', { n: kept })}</span>
+            )}
           </div>
 
           {pending.length === 0 && (
@@ -87,26 +104,39 @@ export default function Forget({ proposals, captures, language, onDecide, onOpen
                     : capture?.type === 'voice'
                       ? 'proposalDuplicateVoice'
                       : 'proposalDuplicatePhoto';
+              const canInspect = Boolean(capture && onOpenDetail);
               return (
                 <div key={proposal.id} className="animate-sheet rounded-2xl border border-line bg-canvas p-4 shadow-sm">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
+                    <div className="min-w-0 flex-1">
                       <span className="text-[11px] font-bold uppercase tracking-wider text-ink3">{t(language, reasonKey)}</span>
-                      <h3 className="mt-0.5 truncate text-[14px] font-bold">{capture?.summary || proposal.captureId}</h3>
+                      {canInspect && capture ? (
+                        <button
+                          type="button"
+                          onClick={() => onOpenDetail?.(capture)}
+                          aria-label={t(language, 'inspectCapture')}
+                          className="mt-0.5 flex min-h-11 w-full items-center justify-between gap-1 text-left hover:text-accent"
+                        >
+                          <span className="truncate text-[14px] font-bold">{capture.summary}</span>
+                          <ArrowUpRight size={14} className="shrink-0 text-accent" />
+                        </button>
+                      ) : (
+                        <h3 className="mt-0.5 truncate text-[14px] font-bold">{capture?.summary || proposal.captureId}</h3>
+                      )}
                     </div>
                     <span className="shrink-0 rounded-full bg-surface2 px-2 py-0.5 text-[11px] font-semibold text-ink2">
                       {index + 1} / {pending.length}
                     </span>
                   </div>
                   {related?.originalRef && capture?.originalRef && related.type === 'photo' && capture.type === 'photo' ? (
-                    <div className="mt-3 grid grid-cols-2 gap-2">
+                    <div className="mt-2 grid grid-cols-2 gap-2">
                       <img src={related.originalRef} alt="" loading="lazy" decoding="async" className="h-24 w-full rounded-xl border border-line object-cover" />
                       <img src={capture.originalRef} alt="" loading="lazy" decoding="async" className="h-24 w-full rounded-xl border border-line object-cover" />
                       <span className="text-center text-[11px] font-bold text-teal">{t(language, 'keptOriginal')}</span>
                       <span className="text-center text-[11px] font-bold text-accent">{t(language, 'proposedForTrash')}</span>
                     </div>
                   ) : capture?.originalRef && capture.type === 'photo' ? (
-                    <img src={capture.originalRef} alt="" loading="lazy" decoding="async" className="mt-3 h-24 w-full rounded-xl border border-line object-cover" />
+                    <img src={capture.originalRef} alt="" loading="lazy" decoding="async" className="mt-2 h-24 w-full rounded-xl border border-line object-cover" />
                   ) : null}
                   <div className="mt-3 flex items-start gap-2 rounded-xl bg-surface2 p-2.5">
                     <Sparkles size={15} className="mt-0.5 shrink-0 text-accent" />
@@ -154,15 +184,30 @@ export default function Forget({ proposals, captures, language, onDecide, onOpen
               <div className="mt-3 space-y-2">
                 {protectedCaptures.map((capture) => {
                   const TypeIcon = capture.type === 'voice' ? Mic : capture.type === 'note' ? NotepadText : Image;
-                  return (
-                    <div key={capture.id} className="flex items-center gap-3 rounded-xl bg-canvas/70 p-2.5">
+                  const inner = (
+                    <>
                       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg bg-gold-soft text-gold">
                         <TypeIcon size={18} />
                       </span>
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1 text-left">
                         <p className="truncate text-[12.5px] font-bold">{capture.summary}</p>
                         <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-ink2">{capture.protectedReason}</p>
                       </div>
+                      {onOpenDetail && <ArrowUpRight size={14} className="shrink-0 text-gold" />}
+                    </>
+                  );
+                  return onOpenDetail ? (
+                    <button
+                      key={capture.id}
+                      type="button"
+                      onClick={() => onOpenDetail(capture)}
+                      className="flex min-h-11 w-full items-center gap-3 rounded-xl bg-canvas/70 p-2.5 transition-colors hover:bg-canvas"
+                    >
+                      {inner}
+                    </button>
+                  ) : (
+                    <div key={capture.id} className="flex items-center gap-3 rounded-xl bg-canvas/70 p-2.5">
+                      {inner}
                     </div>
                   );
                 })}

@@ -8,14 +8,14 @@
 
 | ID | Must always hold | Verified by |
 |---|---|---|
-| INV-101 | Image or transcript extraction uses `ONLY_ON_DEVICE` | UNVERIFIED — no test yet |
-| INV-102 | A failed extraction keeps the original and never sends it to cloud | UNVERIFIED — no test yet |
+| INV-101 | Image or transcript extraction uses `ONLY_ON_DEVICE` by default; `ONLY_IN_CLOUD` runs only with explicit local per-device `cloudExtractConsent` when online | UNVERIFIED — no live model test yet |
+| INV-102 | A failed extraction keeps the original locally and never uploads it to Firebase Storage or Firestore | UNVERIFIED — no test yet |
 | INV-103 | Long synthesis uses `ONLY_IN_CLOUD` and receives summaries only | UNVERIFIED — no test yet |
 | INV-104 | A missing SDK provenance value becomes `SIMULATED`, never `ON_DEVICE` | UNVERIFIED — no test yet |
 
 ## 2. Contract
 
-- `extractCapture(req)` returns `{extraction, source, latencyMs, error?}`.
+- `extractCapture(req, { allowCloudExtract? })` returns `{extraction, source, callMode?, latencyMs, error?}`. By default it uses `ONLY_ON_DEVICE`. When `allowCloudExtract === true` (device-local agreement in IndexedDB, never synced) and the device is online, it calls `ONLY_IN_CLOUD` directly with `responseSchema` (`settings.cloudModel`, transient retry to `FALLBACK_CLOUD_MODEL`) instead of relying on the local model. Originals are never stored in Firebase Storage or Firestore.
 - `answerQuestion(question, captures, intent)` returns text, source, latency,
   intent, and optional `error`.
 - `intent === 'long'` selects `ONLY_IN_CLOUD` with the configured model, a 12 s

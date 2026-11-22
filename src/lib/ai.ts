@@ -12,15 +12,16 @@ import { normalize } from './embeddings';
 import { captureExpiry, expiryNumeric } from './expiry';
 
 let aiSdkPromise: Promise<typeof import('firebase/ai')> | null = null;
+let cachedExtractionSchema: ReturnType<(typeof import('firebase/ai'))['Schema']['object']> | null = null;
 let cachedExtractionJsonSchema: object | null = null;
 
 function loadAiSdk() {
   return (aiSdkPromise ??= import('firebase/ai'));
 }
 
-function getExtractionJsonSchema(Schema: (typeof import('firebase/ai'))['Schema']): object {
-  if (!cachedExtractionJsonSchema) {
-    const extractionSchema = Schema.object({
+function getExtractionSchema(Schema: (typeof import('firebase/ai'))['Schema']) {
+  if (!cachedExtractionSchema) {
+    cachedExtractionSchema = Schema.object({
       properties: {
         summary: Schema.string(),
         entities: Schema.array({ items: Schema.string() }),
@@ -28,7 +29,13 @@ function getExtractionJsonSchema(Schema: (typeof import('firebase/ai'))['Schema'
       },
       optionalProperties: ['expiryDate'],
     });
-    cachedExtractionJsonSchema = JSON.parse(JSON.stringify(extractionSchema)) as object;
+  }
+  return cachedExtractionSchema;
+}
+
+function getExtractionJsonSchema(Schema: (typeof import('firebase/ai'))['Schema']): object {
+  if (!cachedExtractionJsonSchema) {
+    cachedExtractionJsonSchema = JSON.parse(JSON.stringify(getExtractionSchema(Schema))) as object;
   }
   return cachedExtractionJsonSchema;
 }
@@ -104,12 +111,33 @@ function simulatedExtraction(req: ExtractionRequest): ExtractionResult {
       expiryDate: expiryMatch ? normalizeExpiryDate(`${expiryMatch[2]}-${expiryMatch[1]}`) : null,
     },
     source: 'SIMULATED',
+    callMode: 'LOCAL_LOOKUP',
     latencyMs: Math.round(performance.now() - started),
   };
 }
 
-/** ONE_ON_DEVICE extraction with schema-constrained JSON, per CSD §4.4. */
-export async function extractCapture(req: ExtractionRequest): Promise<ExtractionResult> {
+export interface ExtractOptions {
+  /** Per-device explicit consent to use Cloud AI instead of on-device Nano. */
+  allowCloudExtract?: boolean;
+}
+
+export function shouldUseCloudExtract(
+  allowCloudExtract: boolean,
+  online: boolean,
+): boolean {
+  return allowCloudExtract && online;
+}
+
+/**
+ * Capture extraction: defaults to ONLY_ON_DEVICE. When the user explicitly
+ * grants per-device consent (`allowCloudExtract`) and is online, uses
+ * `ONLY_IN_CLOUD` (`gemini-3.8-flash`) directly instead of relying on the
+ * local model; consent and originals stay local to that device only.
+ */
+export async function extractCapture(
+  req: ExtractionRequest,
+  options?: ExtractOptions,
+): Promise<ExtractionResult> {
   const started = performance.now();
   // Per CSD ADR-03, Gemini Nano on-device accepts text and image only, not raw audio.
   if (req.type === 'voice' && !req.text?.trim()) {
@@ -121,45 +149,94 @@ export async function extractCapture(req: ExtractionRequest): Promise<Extraction
   try {
     const { getGenerativeModel, InferenceMode, InferenceSource: SdkInferenceSource, Schema } =
       await loadAiSdk();
+    const online = typeof navigator === 'undefined' || navigator.onLine !== false;
+    const useCloud = shouldUseCloudExtract(Boolean(options?.allowCloudExtract), online);
+
     const expectedInputs: { type: 'text' | 'image'; languages?: string[] }[] = [
       { type: 'text', languages: ['en'] },
       ...(req.imageDataUrl ? [{ type: 'image' as const }] : []),
     ];
-    const model: GenerativeModel = getGenerativeModel(ai, {
-      mode: InferenceMode.ONLY_ON_DEVICE,
-      onDeviceParams: {
-        createOptions: {
-          expectedInputs,
-          initialPrompts: [
-            { role: 'system', content: [{ type: 'text', value: ON_DEVICE_PROMPT_INSTRUCTIONS }] },
-          ],
+    const buildOnDevice = () =>
+      getGenerativeModel(ai, {
+        mode: InferenceMode.ONLY_ON_DEVICE,
+        onDeviceParams: {
+          createOptions: {
+            expectedInputs,
+            initialPrompts: [
+              { role: 'system', content: [{ type: 'text', value: ON_DEVICE_PROMPT_INSTRUCTIONS }] },
+            ],
+          },
+          promptOptions: { responseConstraint: getExtractionJsonSchema(Schema) },
         },
-        promptOptions: { responseConstraint: getExtractionJsonSchema(Schema) },
-      },
-    });
+      });
+    const buildCloud = (cloudModel: string) =>
+      getGenerativeModel(ai, {
+        mode: InferenceMode.ONLY_IN_CLOUD,
+        inCloudParams: {
+          model: cloudModel,
+          systemInstruction: ON_DEVICE_PROMPT_INSTRUCTIONS,
+          generationConfig: {
+            responseMimeType: 'application/json',
+            responseSchema: getExtractionSchema(Schema),
+          },
+        },
+      });
 
     const prompt =
       'Extract a one-line summary, a flat list of factual entities (names, amounts, dates, plates, passwords), and an explicitly stated expiry date (YYYY-MM) or null. Return JSON only.';
     const parts: unknown[] = req.imageDataUrl
       ? [prompt, dataUrlToPart(req.imageDataUrl)]
       : [`${prompt}\n\nCapture text:\n${req.text || ''}`];
-    const result = await model.generateContent(parts as Parameters<GenerativeModel['generateContent']>[0]);
+
+    let result;
+    if (!useCloud) {
+      const model = buildOnDevice();
+      result = await model.generateContent(parts as Parameters<GenerativeModel['generateContent']>[0]);
+    } else {
+      try {
+        const model = buildCloud(settings.cloudModel);
+        result = await withTimeout(
+          model.generateContent(parts as Parameters<GenerativeModel['generateContent']>[0]),
+          LONG_CLOUD_TIMEOUT_MS,
+          'Cloud extraction',
+        );
+      } catch (primaryError) {
+        if (settings.cloudModel === FALLBACK_CLOUD_MODEL || !isTransientAiError(primaryError)) {
+          throw primaryError;
+        }
+        console.warn('[ai] primary cloud extraction failed; retrying with fallback', primaryError);
+        const fallbackModel = buildCloud(FALLBACK_CLOUD_MODEL);
+        result = await withTimeout(
+          fallbackModel.generateContent(parts as Parameters<GenerativeModel['generateContent']>[0]),
+          LONG_CLOUD_TIMEOUT_MS,
+          'Fallback cloud extraction',
+        );
+      }
+    }
+
     const raw = result.response.text().trim();
     const parsed = JSON.parse(raw) as { summary?: string; entities?: string[]; expiryDate?: string | null };
     if (!parsed.summary || !Array.isArray(parsed.entities)) throw new Error('Invalid extraction schema');
     const sdkSource = (result.response as unknown as { inferenceSource?: unknown }).inferenceSource;
+    const source = toSdkSource(sdkSource, SdkInferenceSource);
+    const callMode =
+      source === 'IN_CLOUD'
+        ? 'ONLY_IN_CLOUD'
+        : source === 'ON_DEVICE'
+          ? 'ONLY_ON_DEVICE'
+          : 'LOCAL_LOOKUP';
     return {
       extraction: {
         summary: parsed.summary,
         entities: parsed.entities.filter((e) => typeof e === 'string'),
         expiryDate: normalizeExpiryDate(parsed.expiryDate),
       },
-      source: toSdkSource(sdkSource, SdkInferenceSource),
+      source,
+      callMode,
       latencyMs: Math.round(performance.now() - started),
     };
   } catch (error) {
-    // No model substitution and no cloud fallback for originals: keep the
-    // capture, store it unextracted (here with a minimal local derivation).
+    // Keep the original locally with a minimal local derivation on error.
     const fallback = simulatedExtraction(req);
     return {
       ...fallback,
@@ -353,6 +430,7 @@ function localAnswer(
   return {
     text: simulatedAnswer(question, captures, intent),
     inferenceSource: 'SIMULATED',
+    callMode: 'LOCAL_LOOKUP',
     latencyMs: Math.round(performance.now() - started),
     intent,
     ...(error ? { error: error.slice(0, 200) } : {}),
@@ -377,6 +455,7 @@ export async function answerQuestion(
     return {
       text: 'OFFLINE_SYNTHESIS_REQUIRES_CONNECTION',
       inferenceSource: 'SIMULATED',
+      callMode: 'LOCAL_LOOKUP',
       latencyMs: Math.round(performance.now() - started),
       intent,
       error: 'OFFLINE_SYNTHESIS_REQUIRES_CONNECTION',
@@ -437,9 +516,16 @@ export async function answerQuestion(
     }
     const sdkSource = (result.response as unknown as { inferenceSource?: unknown }).inferenceSource;
     const source = toSdkSource(sdkSource, SdkInferenceSource);
+    const callMode =
+      source === 'IN_CLOUD'
+        ? 'ONLY_IN_CLOUD'
+        : source === 'ON_DEVICE'
+          ? 'ONLY_ON_DEVICE'
+          : 'LOCAL_LOOKUP';
     return {
       text: result.response.text().trim(),
       inferenceSource: source,
+      callMode,
       latencyMs: Math.round(performance.now() - started),
       intent,
     };
@@ -452,6 +538,7 @@ export async function answerQuestion(
       return {
         text: 'OFFLINE_SYNTHESIS_REQUIRES_CONNECTION',
         inferenceSource: 'SIMULATED',
+        callMode: 'LOCAL_LOOKUP',
         latencyMs: Math.round(performance.now() - started),
         intent,
         error: 'OFFLINE_SYNTHESIS_REQUIRES_CONNECTION',

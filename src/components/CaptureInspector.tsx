@@ -11,10 +11,19 @@ interface Props {
   onExpand: () => void;
   onAskAbout: (question: string) => void;
   onAskPinned: () => void;
+  onUpdateTags?: (capture: CaptureRecord, nextTags: string[]) => Promise<void> | void;
   technical?: boolean;
 }
 
-export default function CaptureInspector({ capture, language, onExpand, onAskAbout, onAskPinned, technical = false }: Props) {
+export default function CaptureInspector({
+  capture,
+  language,
+  onExpand,
+  onAskAbout,
+  onAskPinned,
+  onUpdateTags,
+  technical = false,
+}: Props) {
   return (
     <aside
       id="capture-inspector"
@@ -37,20 +46,20 @@ export default function CaptureInspector({ capture, language, onExpand, onAskAbo
       <button
         type="button"
         onClick={onExpand}
-        className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full border border-line bg-surface2 text-[11.5px] font-bold text-ink2"
+        className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full border border-line bg-surface2 text-[11.5px] font-bold text-ink2 hover:border-accent"
       >
         {t(language, 'openFullView')}
       </button>
-      <CaptureFacts capture={capture} language={language} />
+      <CaptureFacts capture={capture} language={language} onUpdateTags={onUpdateTags} />
       <CaptureAskBox language={language} onAsk={onAskAbout} capture={capture} />
       <button
         type="button"
         onClick={onAskPinned}
         className="min-h-11 w-full rounded-full bg-accent text-[12px] font-bold text-white"
       >
-        {t(language, 'askAbout')} · #{capture.id.slice(-4)}
+        {technical ? `${t(language, 'askAbout')} · #${capture.id.slice(-4)}` : t(language, 'askAbout')}
       </button>
-      <p className="flex items-center justify-center gap-1 text-[10px] text-ink3">
+      <p className="flex items-center justify-center gap-1 text-[10.5px] text-ink3">
         {t(language, 'privacyPromise')}
       </p>
     </aside>

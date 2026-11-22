@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ChevronUp, LogOut, Trash2, User } from 'lucide-react';
+import { ChevronUp, Cloud, LogOut, Trash2, User } from 'lucide-react';
 import type { AuthSession, Language } from '../types';
 import { t } from '../lib/i18n';
 import { useOutsideDismiss } from '../lib/useDialog';
@@ -12,6 +12,8 @@ interface Props {
   variant?: 'pill' | 'card';
   technical?: boolean;
   onToggleTechnical?: () => void;
+  cloudExtract?: boolean;
+  onToggleCloudExtract?: () => void;
 }
 
 export default function AccountMenu({
@@ -22,6 +24,8 @@ export default function AccountMenu({
   variant = 'pill',
   technical = false,
   onToggleTechnical,
+  cloudExtract = false,
+  onToggleCloudExtract,
 }: Props) {
   const [open, setOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -91,6 +95,23 @@ export default function AccountMenu({
                 className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-surface2 px-3 py-2 text-left text-[12px] font-semibold text-ink2 hover:bg-line/40"
               >
                 <User size={14} /> {technical ? t(language, 'technicalDetailsOff') : t(language, 'technicalDetails')}
+              </button>
+            )}
+            {onToggleCloudExtract && (
+              <button
+                type="button"
+                onClick={() => {
+                  setOpen(false);
+                  onToggleCloudExtract();
+                }}
+                aria-label={t(language, 'ariaToggleCloudExtract')}
+                aria-pressed={cloudExtract}
+                className={`flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[12px] font-semibold ${
+                  cloudExtract ? 'bg-gold-soft text-gold' : 'bg-surface2 text-ink2 hover:bg-line/40'
+                }`}
+              >
+                <Cloud size={14} className="shrink-0" />
+                <span>{cloudExtract ? t(language, 'cloudExtractOn') : t(language, 'cloudExtractOff')}</span>
               </button>
             )}
             <button

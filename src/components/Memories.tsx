@@ -1,7 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   Check,
+  Cloud,
   Image,
+  Maximize2,
+  MessageCircle,
   Mic,
   MoreVertical,
   NotepadText,
@@ -19,7 +22,7 @@ import { countByType, matchesDateFilter, paginate, type DateFilter, type TypeFil
 import { tagCollections, recentCaptures, pickInspected, type TagCollection } from '../lib/collections';
 import { formatBytes } from '../lib/storage';
 import { t } from '../lib/i18n';
-import { useDialog } from '../lib/useDialog';
+import { useDialog, useOutsideDismiss } from '../lib/useDialog';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { SourceBadge } from './Hud';
@@ -51,6 +54,10 @@ interface Props {
   onInspect?: (id: string) => void;
   previewEnabled?: boolean;
   onTogglePreview?: () => void;
+  onUpdateTags?: (capture: CaptureRecord, nextTags: string[]) => Promise<void> | void;
+  aiAvailable?: boolean;
+  cloudExtractConsent?: boolean;
+  onRequestCloudExtract?: () => void;
 }
 
 const TYPE_STYLE: Record<CaptureType, string> = {
@@ -121,6 +128,10 @@ export default function Memories({
   onInspect,
   previewEnabled = false,
   onTogglePreview,
+  onUpdateTags,
+  aiAvailable = false,
+  cloudExtractConsent = false,
+  onRequestCloudExtract,
 }: Props) {
   const photoInputRef = useRef<HTMLInputElement>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -147,16 +158,26 @@ export default function Memories({
   const [confirmTrash, setConfirmTrash] = useState<CaptureRecord | null>(null);
   const [activeDateFilter, setActiveDateFilter] = useState<DateFilter>('all');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
-  const [view, setView] = useState<'overview' | 'all' | 'collection'>('overview');
+  const [view, setView] = useState<'overview' | 'all' | 'collection'>(() =>
+    sharedActiveTag ? 'all' : 'overview',
+  );
   const [collectionTag, setCollectionTag] = useState<string | null>(null);
   const [page, setPage] = useState(0);
+  const [showAllCollections, setShowAllCollections] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
   const [datesOpen, setDatesOpen] = useState(false);
   const [typesOpen, setTypesOpen] = useState(false);
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
+  const [cloudBannerDismissed, setCloudBannerDismissed] = useState(false);
+  const typesRef = useRef<HTMLDivElement>(null);
+  const datesRef = useRef<HTMLDivElement>(null);
+  const tagsRef = useRef<HTMLDivElement>(null);
   const suggestionsRef = useRef<HTMLDivElement>(null);
   const trashConfirmRef = useRef<HTMLDivElement>(null);
+  useOutsideDismiss(typesRef, typesOpen, () => setTypesOpen(false));
+  useOutsideDismiss(datesRef, datesOpen, () => setDatesOpen(false));
+  useOutsideDismiss(tagsRef, tagsOpen, () => setTagsOpen(false));
   useDialog(suggestionsRef, suggestionsOpen, () => setSuggestionsOpen(false));
   useDialog(trashConfirmRef, Boolean(confirmTrash), () => setConfirmTrash(null));
   const [groupByTag, setGroupByTag] = useState(false);
@@ -453,22 +474,24 @@ export default function Memories({
         </div>
       </button>
       <div className="flex items-center gap-1 border-t border-line px-3 py-1.5 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
-        <button
-          type="button"
-          onClick={() => onOpenDetail(capture, visibleIds)}
-          aria-label={t(language, 'viewEvidence')}
-          className="grid min-h-11 min-w-11 place-items-center rounded-full text-accent hover:bg-accent-soft"
-        >
-          <Sparkles size={15} />
-        </button>
+        {wide && previewEnabled && (
+          <button
+            type="button"
+            onClick={() => onOpenDetail(capture, visibleIds)}
+            aria-label={t(language, 'openFullView')}
+            className="inline-flex min-h-11 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-bold text-accent hover:bg-accent-soft"
+          >
+            <Maximize2 size={14} /> {t(language, 'expandSpace')}
+          </button>
+        )}
         {onAskAbout && (
           <button
             type="button"
             onClick={() => onAskAbout(capture)}
             aria-label={t(language, 'askAboutCapture')}
-            className="grid min-h-11 min-w-11 place-items-center rounded-full text-teal hover:bg-teal-soft"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-bold text-teal hover:bg-teal-soft"
           >
-            <Image size={15} />
+            <MessageCircle size={14} /> {t(language, 'ask')}
           </button>
         )}
         <div className="ml-auto">{renderCardMenu(capture)}</div>
@@ -560,7 +583,7 @@ export default function Memories({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 md:hidden">
           <button
             type="button"
             onClick={() => photoInputRef.current?.click()}
@@ -584,14 +607,6 @@ export default function Memories({
           >
             <NotepadText size={14} /> {t(language, 'note')}
           </button>
-          <input
-            ref={photoInputRef}
-            type="file"
-            accept="image/*"
-            multiple
-            className="hidden"
-            onChange={(event) => { void handlePhotoBatch(event.target.files); event.target.value = ''; }}
-          />
           <span className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[10.5px] font-bold uppercase ${online ? 'bg-teal-soft text-teal' : 'bg-gold-soft text-gold'}`}>
             <span className={`h-1.5 w-1.5 animate-pulse-dot rounded-full ${online ? 'bg-teal' : 'bg-gold'}`} />
             {t(language, online ? 'onlineLive' : 'offlineLive')}
@@ -602,9 +617,17 @@ export default function Memories({
             </span>
           )}
         </div>
+        <input
+          ref={photoInputRef}
+          type="file"
+          accept="image/*"
+          multiple
+          className="hidden"
+          onChange={(event) => { void handlePhotoBatch(event.target.files); event.target.value = ''; }}
+        />
 
         <div className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-canvas/95 px-3 py-2 shadow-sm backdrop-blur">
-          <div className="relative">
+          <div ref={typesRef} className="relative">
             <button
               type="button"
               onClick={() => { setTypesOpen(!typesOpen); setTagsOpen(false); setDatesOpen(false); }}
@@ -619,7 +642,12 @@ export default function Memories({
                   <button
                     key={value}
                     type="button"
-                    onClick={() => { setTypeFilter(value); resetPaging(); setTypesOpen(false); }}
+                    onClick={() => {
+                      setTypeFilter(value);
+                      if (view === 'overview' && value !== 'all') setView('all');
+                      resetPaging();
+                      setTypesOpen(false);
+                    }}
                     className="flex min-h-11 w-full items-center justify-between rounded-lg px-2.5 text-[12px] font-semibold text-ink2 hover:bg-surface2"
                   >
                     {typeLabelFor(value)} <span className="text-ink3">{typeCounts[value]}</span>
@@ -628,7 +656,7 @@ export default function Memories({
               </div>
             )}
           </div>
-          <div className="relative">
+          <div ref={datesRef} className="relative">
             <button
               type="button"
               onClick={() => { setDatesOpen(!datesOpen); setTagsOpen(false); setTypesOpen(false); }}
@@ -643,7 +671,12 @@ export default function Memories({
                   <button
                     key={option.value}
                     type="button"
-                    onClick={() => { setActiveDateFilter(option.value); resetPaging(); setDatesOpen(false); }}
+                    onClick={() => {
+                      setActiveDateFilter(option.value);
+                      if (view === 'overview' && option.value !== 'all') setView('all');
+                      resetPaging();
+                      setDatesOpen(false);
+                    }}
                     className="flex min-h-11 w-full items-center rounded-lg px-2.5 text-[12px] font-semibold text-ink2 hover:bg-surface2"
                   >
                     {t(language, option.key)}
@@ -652,7 +685,7 @@ export default function Memories({
               </div>
             )}
           </div>
-          <div className="relative">
+          <div ref={tagsRef} className="relative">
             <button
               type="button"
               onClick={() => { setTagsOpen(!tagsOpen); setDatesOpen(false); setTypesOpen(false); }}
@@ -668,7 +701,13 @@ export default function Memories({
                     language={language}
                     tags={tagOptions}
                     activeTag={selectedTag}
-                    onSelect={(tag) => { setActiveTag(tag); resetPaging(); setTagsOpen(false); }}
+                    onSelect={(tag) => {
+                      setActiveTag(tag);
+                      setCollectionTag(null);
+                      if (view !== 'all' && tag) setView('all');
+                      resetPaging();
+                      setTagsOpen(false);
+                    }}
                     showUntagged={hasUntagged}
                     untaggedValue={UNTAGGED}
                     untaggedCount={untaggedCount}
@@ -680,7 +719,11 @@ export default function Memories({
           </div>
           <button
             type="button"
-            onClick={() => setGroupByTag(!groupByTag)}
+            onClick={() => {
+              const next = !groupByTag;
+              setGroupByTag(next);
+              if (view === 'overview' && next) setView('all');
+            }}
             aria-pressed={groupByTag}
             className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold ${groupByTag ? 'border-teal bg-teal text-white' : 'border-line bg-canvas text-ink2'}`}
           >
@@ -752,6 +795,38 @@ export default function Memories({
           <div className="flex items-center gap-2 rounded-xl border border-teal/30 bg-teal-soft px-3 py-2 text-[11.5px] font-semibold text-teal">
             <span className="h-2 w-2 animate-pulse-dot rounded-full bg-teal" />
             {t(language, 'extractingCapture')}
+          </div>
+        )}
+
+        {aiAvailable && online && cloudExtractConsent && (
+          <div className="inline-flex w-fit items-center gap-1.5 rounded-full border border-gold/30 bg-gold-soft px-3 py-1 text-[11px] font-bold text-gold">
+            <Cloud size={12} /> {t(language, 'cloudExtractActiveBadge')}
+          </div>
+        )}
+
+        {aiAvailable && online && !cloudExtractConsent && !cloudBannerDismissed && onRequestCloudExtract && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gold/30 bg-gold-soft/70 px-3.5 py-2 text-[11.5px]">
+            <div className="flex min-w-0 flex-1 items-center gap-2 text-ink">
+              <Cloud size={15} className="shrink-0 text-gold" />
+              <span>{t(language, 'cloudExtractPromptBanner')}</span>
+            </div>
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={onRequestCloudExtract}
+                className="min-h-11 rounded-full bg-canvas px-3 text-[11px] font-bold text-gold shadow-sm hover:border-gold"
+              >
+                {t(language, 'cloudExtractEnableCta')}
+              </button>
+              <button
+                type="button"
+                onClick={() => setCloudBannerDismissed(true)}
+                aria-label={t(language, 'dismiss')}
+                className="grid min-h-11 min-w-11 place-items-center rounded-full text-ink3 hover:text-ink"
+              >
+                <X size={14} />
+              </button>
+            </div>
           </div>
         )}
 
@@ -828,11 +903,89 @@ export default function Memories({
           <div className="rounded-2xl border border-dashed border-line2 bg-canvas/60 px-5 py-8 text-center">
             <p className="font-serif text-[17px] font-bold">{t(language, 'emptyMemoryTitle')}</p>
             <p className="mx-auto mt-1 max-w-xs text-[11.5px] leading-snug text-ink2">{t(language, 'emptyMemoryBody')}</p>
+            <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+              <button
+                type="button"
+                onClick={() => photoInputRef.current?.click()}
+                disabled={busy || Boolean(importProgress?.active)}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-accent-soft px-4 text-[12px] font-bold text-accent disabled:opacity-50"
+              >
+                <Image size={14} /> {t(language, 'photo')}
+              </button>
+              <button
+                type="button"
+                onClick={toggleRecording}
+                disabled={(busy || Boolean(importProgress?.active)) && !recording}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-teal-soft px-4 text-[12px] font-bold text-teal disabled:opacity-50"
+              >
+                <Mic size={14} /> {t(language, 'record')}
+              </button>
+              <button
+                type="button"
+                onClick={() => { if (!noteOpen) clearDraft(); setNoteOpen(true); }}
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-gold-soft px-4 text-[12px] font-bold text-gold"
+              >
+                <NotepadText size={14} /> {t(language, 'note')}
+              </button>
+            </div>
           </div>
         )}
 
         {view === 'overview' && visibleCaptures.length > 0 && (
           <>
+            <section className="space-y-2.5">
+              <div className="flex items-center justify-between gap-2">
+                <h2 className="font-serif text-[17px] font-bold">{t(language, 'collections')}</h2>
+                {collections.length > 8 && (
+                  <button
+                    type="button"
+                    onClick={() => setShowAllCollections(!showAllCollections)}
+                    aria-expanded={showAllCollections}
+                    className="min-h-11 rounded-full px-3 text-[11px] font-bold text-accent"
+                  >
+                    {showAllCollections ? t(language, 'showFewer') : t(language, 'showAllCollections', { n: collections.length })}
+                  </button>
+                )}
+              </div>
+              <div className="grid gap-2.5 [grid-template-columns:repeat(auto-fill,minmax(11rem,1fr))]">
+                {(showAllCollections ? collections : collections.slice(0, 8)).map((collection) => (
+                  <button
+                    key={collection.tag}
+                    type="button"
+                    onClick={() => { setCollectionTag(collection.tag); setActiveTag(collection.tag); setView('collection'); resetPaging(); }}
+                    className="flex min-h-24 items-center gap-2.5 overflow-hidden rounded-2xl border border-line bg-canvas p-2.5 text-left shadow-sm hover:border-accent"
+                  >
+                    {collection.cover ? (
+                      <img src={collection.cover} alt="" loading="lazy" className="h-14 w-14 shrink-0 rounded-xl object-cover" />
+                    ) : (
+                      <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-accent-soft text-accent">
+                        <Tag size={20} />
+                      </span>
+                    )}
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-bold">#{collection.tag}</span>
+                      <span className="block text-[11px] text-ink3">{collection.count} {t(language, 'groupEntries')}</span>
+                    </span>
+                  </button>
+                ))}
+                {hasUntagged && (
+                  <button
+                    type="button"
+                    onClick={() => { setView('all'); setActiveTag(UNTAGGED); resetPaging(); }}
+                    className="flex min-h-24 items-center gap-2.5 rounded-2xl border border-dashed border-line2 bg-canvas/60 p-2.5 text-left"
+                  >
+                    <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-surface2 text-ink2">
+                      <Tag size={20} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13px] font-bold">{t(language, 'untagged')}</span>
+                      <span className="block text-[11px] text-ink3">{untaggedCount} {t(language, 'untaggedHint')}</span>
+                    </span>
+                  </button>
+                )}
+              </div>
+            </section>
+
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
                 <h2 className="font-serif text-[17px] font-bold">{t(language, 'recent')}</h2>
@@ -844,35 +997,12 @@ export default function Memories({
                   {t(language, 'seeAll')} →
                 </button>
               </div>
-              {renderGrid(recent)}
-            </section>
-            <section className="space-y-2.5">
-              <h2 className="font-serif text-[17px] font-bold">{t(language, 'collections')}</h2>
-              <div className="grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(13rem,1fr))]">
-                {collections.map((collection) => (
-                  <button
-                    key={collection.tag}
-                    type="button"
-                    onClick={() => { setCollectionTag(collection.tag); setActiveTag(collection.tag); setView('collection'); resetPaging(); }}
-                    className="flex min-h-28 flex-col justify-between overflow-hidden rounded-2xl border border-line bg-canvas p-3 text-left shadow-sm hover:border-accent"
-                  >
-                    {collection.cover && <img src={collection.cover} alt="" loading="lazy" className="h-20 w-full rounded-xl object-cover" />}
-                    <div className="mt-2 flex items-center justify-between">
-                      <span className="truncate text-[13px] font-bold">#{collection.tag}</span>
-                      <span className="rounded-full bg-surface2 px-2 text-[11px] font-bold text-ink2">{collection.count}</span>
-                    </div>
-                  </button>
+              <div className="no-scrollbar -mx-1 flex gap-3 overflow-x-auto px-1 pb-1 md:grid md:grid-cols-4 md:overflow-visible lg:grid-cols-6">
+                {recent.slice(0, 8).map((capture) => (
+                  <div key={capture.id} className="w-60 shrink-0 md:w-auto">
+                    {renderCaptureCard(capture)}
+                  </div>
                 ))}
-                {hasUntagged && (
-                  <button
-                    type="button"
-                    onClick={() => { setView('all'); setActiveTag(UNTAGGED); resetPaging(); }}
-                    className="flex min-h-28 flex-col justify-between rounded-2xl border border-dashed border-line2 bg-canvas/60 p-3 text-left"
-                  >
-                    <span className="text-[13px] font-bold">{t(language, 'untagged')}</span>
-                    <span className="text-[11px] text-ink2">{untaggedCount} {t(language, 'untaggedHint')}</span>
-                  </button>
-                )}
               </div>
             </section>
           </>
@@ -906,13 +1036,13 @@ export default function Memories({
           </section>
         )}
 
-        {gridItems.length === 0 && visibleCaptures.length > 0 && (
+        {view !== 'overview' && (groupByTag ? tagSections.length === 0 : gridItems.length === 0) && visibleCaptures.length > 0 && (
           <div className="rounded-2xl border border-dashed border-line2 bg-canvas/60 px-5 py-6 text-center">
             <p className="text-[13px] font-bold">{t(language, 'emptyFilterTitle')}</p>
             <p className="mt-1 text-[11.5px] text-ink2">{t(language, 'emptyFilterBody')}</p>
             <button
               type="button"
-              onClick={() => { setActiveTag(null); setActiveDateFilter('all'); setTypeFilter('all'); resetPaging(); }}
+              onClick={() => { setActiveTag(null); setActiveDateFilter('all'); setTypeFilter('all'); setCollectionTag(null); resetPaging(); }}
               className="mt-3 inline-flex min-h-11 items-center rounded-full bg-accent-soft px-4 text-[11.5px] font-bold text-accent"
             >
               {t(language, 'clearFilters')}
@@ -928,6 +1058,7 @@ export default function Memories({
           onExpand={() => onOpenDetail(inspectedCapture, visibleIds)}
           onAskAbout={(question) => onAskAbout?.(inspectedCapture, question)}
           onAskPinned={() => onAskAbout?.(inspectedCapture)}
+          onUpdateTags={onUpdateTags}
           technical={technical}
         />
       )}
@@ -973,7 +1104,9 @@ export default function Memories({
                           </span>
                         )}
                       </div>
-                      <span className="text-[11px] font-semibold text-ink3">{t(language, 'match')} {group.meanSimilarity.toFixed(2)}</span>
+                      {technical && (
+                        <span className="text-[11px] font-semibold text-ink3">{t(language, 'match')} {group.meanSimilarity.toFixed(2)}</span>
+                      )}
                     </div>
                     <div className="mt-2.5 space-y-1.5">
                       {members.map((member) => {
