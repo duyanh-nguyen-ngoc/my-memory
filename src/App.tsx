@@ -49,6 +49,7 @@ import { buildAnswer } from './lib/answer';
 import { tagBrowseTarget } from './lib/search';
 import { applyDecision, moveToTrash, purgeExpiredTrash, scanForProposals } from './lib/forget';
 import { computeTagGroups, rebuildSearchText } from './lib/tags';
+import { filterByTags } from './lib/tagOptions';
 import { t } from './lib/i18n';
 import Onboarding from './components/Onboarding';
 import SignInGate from './components/SignInGate';
@@ -100,7 +101,7 @@ export default function App() {
   const [dismissedTagGroups, setDismissedTagGroups] = useState<string[]>([]);
   const [renamedTagGroups, setRenamedTagGroups] = useState<Record<string, string>>({});
   const [tagGroups, setTagGroups] = useState<TagGroupProposal[]>([]);
-  const [activeTag, setActiveTag] = useState<string | null>(null);
+  const [activeTags, setActiveTags] = useState<string[]>([]);
   const activeUidRef = useRef<string | undefined>(undefined);
   const [trashReturnTab, setTrashReturnTab] = useState<Tab>('forget');
   const [firebaseError, setFirebaseError] = useState<string | null>(null);
@@ -365,7 +366,7 @@ export default function App() {
     setCloudExtractConsent(false);
     setCloudConsentOpen(false);
     setPendingReExtractCapture(null);
-    setActiveTag(null);
+    setActiveTags([]);
     activeUidRef.current = undefined;
     setSelectedId(null);
     setInspectedId(null);
@@ -460,15 +461,13 @@ export default function App() {
     }
   };
 
-  const handleAsk = async (question: string, captureId?: string, tagOverride?: string | null) => {
-    const scopeTag = tagOverride !== undefined ? tagOverride : activeTag;
-    const normScope = scopeTag ? normalize(scopeTag) : null;
-    const inScope = (capture: CaptureRecord) =>
-      !normScope || (capture.tags || []).some((tag) => normalize(tag) === normScope);
+  const handleAsk = async (question: string, captureId?: string, tagsOverride?: string[]) => {
+    const scopeTags = tagsOverride !== undefined ? tagsOverride : activeTags;
+    const scopedCaptures = filterByTags(captures, scopeTags);
+    const inScopeIds = new Set(scopedCaptures.map((c) => c.id));
     const targetCapture = captureId
-      ? captures.find((c) => c.id === captureId && c.retentionState !== 'trashed' && inScope(c))
+      ? captures.find((c) => c.id === captureId && c.retentionState !== 'trashed' && inScopeIds.has(c.id))
       : undefined;
-    const scopedCaptures = normScope ? captures.filter(inScope) : captures;
     const answerOptions = {
       language,
       onSensitiveCloudConfirm: getServices().ai
@@ -710,7 +709,7 @@ export default function App() {
   };
 
   const handleTagNavigate = (tag: string) => {
-    setActiveTag(tag);
+    setActiveTags([tag]);
     setTab('memories');
   };
 
@@ -1036,8 +1035,8 @@ export default function App() {
               setTab('trash');
             }}
             trashDays={settings.trashRetentionDays}
-            activeTag={activeTag}
-            onActiveTagChange={setActiveTag}
+            activeTags={activeTags}
+            onActiveTagsChange={setActiveTags}
             captureRequest={captureRequest}
             displayName={session.mode === 'google' ? session.displayName || session.email?.split('@')[0] : null}
             storageUsage={storageUsage}
@@ -1058,8 +1057,8 @@ export default function App() {
             busy={busy}
             captures={captures}
             tags={askTags}
-            activeTag={activeTag}
-            onActiveTagChange={setActiveTag}
+            activeTags={activeTags}
+            onActiveTagsChange={setActiveTags}
             onTagNavigate={handleTagNavigate}
             onOpenInTimeline={openInTimeline}
             recentQuestions={recentQuestions}

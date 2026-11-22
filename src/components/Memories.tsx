@@ -20,6 +20,7 @@ import type { CaptureRecord, CaptureType, ExtractionRequest, Language, TagGroupP
 import { extractPhotoCapturedAt } from '../lib/exif';
 import { countByType, matchesDateFilter, paginate, type DateFilter, type TypeFilter } from '../lib/dateFilter';
 import { tagCollections, recentCaptures, pickInspected, type TagCollection } from '../lib/collections';
+import { filterByTags, toggleTagSelection, UNTAGGED_VALUE } from '../lib/tagOptions';
 import { formatBytes } from '../lib/storage';
 import { t } from '../lib/i18n';
 import { useDialog, useOutsideDismiss } from '../lib/useDialog';
@@ -43,8 +44,8 @@ interface Props {
   onManualTrash?: (capture: CaptureRecord) => Promise<void> | void;
   onOpenTrash?: () => void;
   trashDays?: number;
-  activeTag?: string | null;
-  onActiveTagChange?: (tag: string | null) => void;
+  activeTags?: string[];
+  onActiveTagsChange?: (tags: string[]) => void;
   captureRequest?: { kind: 'photo' | 'voice' | 'note'; nonce: number };
   displayName?: string | null;
   storageUsage?: number | null;
@@ -117,8 +118,8 @@ export default function Memories({
   onManualTrash,
   onOpenTrash,
   trashDays = 30,
-  activeTag: sharedActiveTag = null,
-  onActiveTagChange,
+  activeTags: sharedActiveTags = [],
+  onActiveTagsChange,
   captureRequest,
   displayName,
   storageUsage,
@@ -146,11 +147,11 @@ export default function Memories({
   const [voiceDraft, setVoiceDraft] = useState<VoiceDraft | null>(null);
   const [voiceText, setVoiceText] = useState('');
   const [importProgress, setImportProgress] = useState<ImportProgress | null>(null);
-  const [localActiveTag, setLocalActiveTag] = useState<string | null>(null);
-  const activeTag = onActiveTagChange ? sharedActiveTag : localActiveTag;
-  const setActiveTag = (tag: string | null) => {
-    setLocalActiveTag(tag);
-    onActiveTagChange?.(tag);
+  const [localActiveTags, setLocalActiveTags] = useState<string[]>([]);
+  const activeTags = onActiveTagsChange ? sharedActiveTags : localActiveTags;
+  const setActiveTags = (tags: string[]) => {
+    setLocalActiveTags(tags);
+    onActiveTagsChange?.(tags);
   };
   const [groupSelections, setGroupSelections] = useState<Record<string, string[]>>({});
   const [renamingId, setRenamingId] = useState<string | null>(null);
@@ -159,9 +160,8 @@ export default function Memories({
   const [activeDateFilter, setActiveDateFilter] = useState<DateFilter>('all');
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [view, setView] = useState<'overview' | 'all' | 'collection'>(() =>
-    sharedActiveTag ? 'all' : 'overview',
+    sharedActiveTags.length > 0 ? 'all' : 'overview',
   );
-  const [collectionTag, setCollectionTag] = useState<string | null>(null);
   const [page, setPage] = useState(0);
   const [showAllCollections, setShowAllCollections] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
@@ -184,7 +184,7 @@ export default function Memories({
   const online = useOnlineStatus();
   // Must match Tailwind's xl breakpoint (80rem).
   const wide = useMediaQuery('(min-width: 80rem)');
-  const UNTAGGED = '__untagged__';
+  const UNTAGGED = UNTAGGED_VALUE;
 
   const stopTracks = () => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -343,20 +343,13 @@ export default function Memories({
   });
   const tagOptions = Array.from(tagCounts, ([tag, count]) => ({ tag, count }));
   const typeCounts = countByType(visibleCaptures);
-  const selectedTag = activeTag && (activeTag === UNTAGGED || allTags.includes(activeTag)) ? activeTag : null;
-  const tagFiltered = !selectedTag
-    ? visibleCaptures
-    : selectedTag === UNTAGGED
-      ? visibleCaptures.filter((c) => !(c.tags || []).length)
-      : visibleCaptures.filter((c) => (c.tags || []).includes(selectedTag));
+  const selectedTags = activeTags.filter((tag) => tag === UNTAGGED || allTags.includes(tag));
+  const tagFiltered = filterByTags(visibleCaptures, selectedTags, UNTAGGED);
   const typeFiltered = typeFilter === 'all' ? tagFiltered : tagFiltered.filter((c) => c.type === typeFilter);
   const dateFiltered = typeFiltered.filter((c) => matchesDateFilter(c.capturedAt, activeDateFilter));
   const collections: TagCollection[] = tagCollections(visibleCaptures);
   const recent = recentCaptures(visibleCaptures);
-  const collectionItems = collectionTag
-    ? dateFiltered.filter((c) => (c.tags || []).includes(collectionTag))
-    : dateFiltered;
-  const gridItems = (view === 'collection' ? collectionItems : view === 'all' ? dateFiltered : []);
+  const gridItems = view === 'overview' ? [] : dateFiltered;
   const pagedItems = paginate(gridItems, page, 60);
   const hasMore = pagedItems.length < gridItems.length;
   const visibleIds = gridItems.length ? gridItems.map((capture) => capture.id) : visibleCaptures.map((capture) => capture.id);
@@ -530,7 +523,33 @@ export default function Memories({
   const typeLabelFor = (value: TypeFilter) =>
     value === 'all' ? t(language, 'allMemoriesCount') : t(language, value === 'photo' ? 'photosCount' : value === 'voice' ? 'voiceCount' : 'notesCount');
 
-  const filtersActive = activeDateFilter !== 'all' || typeFilter !== 'all' || Boolean(selectedTag);
+  const filtersActive = activeDateFilter !== 'all' || typeFilter !== 'all' || selectedTags.length > 0;
+  const clearAllFilters = () => {
+    setActiveTags([]);
+    setActiveDateFilter('all');
+    setTypeFilter('all');
+    if (view === 'collection') setView('all');
+    resetPaging();
+  };
+  const toggleTag = (tag: string | null) => {
+    const next = toggleTagSelection(selectedTags, tag, UNTAGGED);
+    setActiveTags(next);
+    if (next.length === 0) {
+      if (view === 'collection') setView('all');
+    } else if (view === 'overview') {
+      setView('all');
+    }
+    resetPaging();
+    if (tag === null || tag === UNTAGGED) setTagsOpen(false);
+  };
+  const tagsButtonLabel =
+    selectedTags.length === 0
+      ? t(language, 'allTags')
+      : selectedTags.includes(UNTAGGED)
+        ? t(language, 'untagged')
+        : selectedTags.length === 1
+          ? `#${selectedTags[0]}`
+          : `#${selectedTags[0]} +${selectedTags.length - 1}`;
 
   return (
     <div className={`flex flex-col gap-5 ${previewEnabled && wide && inspectedCapture ? 'xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start xl:gap-8' : ''}`}>
@@ -542,8 +561,10 @@ export default function Memories({
               {displayName ? `, ${displayName.trim().split(/\s+/)[0]}` : ''}
             </p>
             <h1 className="font-serif text-[26px] font-bold leading-tight tracking-tight">
-              {view === 'collection' && collectionTag
-                ? `#${collectionTag}`
+              {view === 'collection' && selectedTags.length > 0
+                ? selectedTags
+                    .map((tag) => (tag === UNTAGGED ? t(language, 'untagged') : `#${tag}`))
+                    .join(', ')
                 : view === 'all'
                   ? t(language, 'allMemoriesView')
                   : t(language, 'overview')}
@@ -555,7 +576,7 @@ export default function Memories({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={() => { setView('overview'); setActiveTag(null); resetPaging(); }}
+              onClick={() => { setView('overview'); setActiveTags([]); resetPaging(); }}
               aria-pressed={view === 'overview'}
               className={`inline-flex min-h-11 items-center rounded-full border px-3 text-[11px] font-bold ${view === 'overview' ? 'border-teal bg-teal text-white' : 'border-line bg-canvas text-ink2'}`}
             >
@@ -563,7 +584,7 @@ export default function Memories({
             </button>
             <button
               type="button"
-              onClick={() => { setView('all'); setActiveTag(null); resetPaging(); }}
+              onClick={() => { setView('all'); setActiveTags([]); resetPaging(); }}
               aria-pressed={view === 'all'}
               className={`inline-flex min-h-11 items-center rounded-full border px-3 text-[11px] font-bold ${view === 'all' ? 'border-teal bg-teal text-white' : 'border-line bg-canvas text-ink2'}`}
             >
@@ -690,9 +711,11 @@ export default function Memories({
               type="button"
               onClick={() => { setTagsOpen(!tagsOpen); setDatesOpen(false); setTypesOpen(false); }}
               aria-expanded={tagsOpen}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface2 px-3 text-[11px] font-bold text-ink2"
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[11px] font-bold ${
+                selectedTags.length > 0 ? 'bg-teal-soft text-teal' : 'bg-surface2 text-ink2'
+              }`}
             >
-              <Tag size={13} /> {selectedTag && selectedTag !== UNTAGGED ? `#${selectedTag}` : selectedTag === UNTAGGED ? t(language, 'untagged') : t(language, 'allTags')}
+              <Tag size={13} /> {tagsButtonLabel}
             </button>
             {tagsOpen && (
               <div className="absolute left-0 top-12 z-30 w-64 rounded-xl border border-line bg-canvas p-2 shadow-lg">
@@ -700,20 +723,25 @@ export default function Memories({
                   <TagFilterBar
                     language={language}
                     tags={tagOptions}
-                    activeTag={selectedTag}
-                    onSelect={(tag) => {
-                      setActiveTag(tag);
-                      setCollectionTag(null);
-                      if (view !== 'all' && tag) setView('all');
-                      resetPaging();
-                      setTagsOpen(false);
-                    }}
+                    activeTags={selectedTags}
+                    onSelect={toggleTag}
                     showUntagged={hasUntagged}
                     untaggedValue={UNTAGGED}
                     untaggedCount={untaggedCount}
                     collapsedCount={50}
                   />
                 </div>
+                {selectedTags.length > 0 && (
+                  <div className="mt-2 flex items-center justify-end border-t border-line pt-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setTagsOpen(false)}
+                      className="min-h-11 rounded-full bg-teal px-4 text-[11px] font-bold text-white"
+                    >
+                      {t(language, 'done')}
+                    </button>
+                  </div>
+                )}
               </div>
             )}
           </div>
@@ -761,15 +789,46 @@ export default function Memories({
         </div>
 
         {filtersActive && view !== 'overview' && (
-          <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink2">
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink2">
             <span className="font-bold">{t(language, 'activeFilters')}:</span>
-            {typeFilter !== 'all' && <span className="rounded-full bg-surface2 px-2 py-0.5">{typeLabelFor(typeFilter)}</span>}
-            {activeDateFilter !== 'all' && <span className="rounded-full bg-surface2 px-2 py-0.5">{t(language, dateOptions.find((option) => option.value === activeDateFilter)!.key)}</span>}
-            {selectedTag && <span className="rounded-full bg-surface2 px-2 py-0.5">#{selectedTag === UNTAGGED ? t(language, 'untagged') : selectedTag}</span>}
+            {typeFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => { setTypeFilter('all'); resetPaging(); }}
+                aria-label={t(language, 'removeFilterAria', { label: typeLabelFor(typeFilter) })}
+                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-surface2 px-3 py-1 font-semibold hover:bg-line/50"
+              >
+                {typeLabelFor(typeFilter)} <X size={12} />
+              </button>
+            )}
+            {activeDateFilter !== 'all' && (
+              <button
+                type="button"
+                onClick={() => { setActiveDateFilter('all'); resetPaging(); }}
+                aria-label={t(language, 'removeFilterAria', { label: t(language, dateOptions.find((option) => option.value === activeDateFilter)!.key) })}
+                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-surface2 px-3 py-1 font-semibold hover:bg-line/50"
+              >
+                {t(language, dateOptions.find((option) => option.value === activeDateFilter)!.key)} <X size={12} />
+              </button>
+            )}
+            {selectedTags.map((tag) => {
+              const label = tag === UNTAGGED ? t(language, 'untagged') : `#${tag}`;
+              return (
+                <button
+                  key={tag}
+                  type="button"
+                  onClick={() => toggleTag(tag)}
+                  aria-label={t(language, 'removeFilterAria', { label })}
+                  className="inline-flex min-h-11 items-center gap-1 rounded-full bg-teal-soft px-3 py-1 font-bold text-teal hover:bg-teal/20"
+                >
+                  {label} <X size={12} />
+                </button>
+              );
+            })}
             <button
               type="button"
-              onClick={() => { setActiveTag(null); setActiveDateFilter('all'); setTypeFilter('all'); resetPaging(); }}
-              className="min-h-11 rounded-full px-2 font-bold text-accent"
+              onClick={clearAllFilters}
+              className="min-h-11 rounded-full px-2.5 font-bold text-accent hover:bg-accent-soft"
             >
               {t(language, 'clearAll')}
             </button>
@@ -952,7 +1011,7 @@ export default function Memories({
                   <button
                     key={collection.tag}
                     type="button"
-                    onClick={() => { setCollectionTag(collection.tag); setActiveTag(collection.tag); setView('collection'); resetPaging(); }}
+                    onClick={() => { setActiveTags([collection.tag]); setView('collection'); resetPaging(); }}
                     className="flex min-h-24 items-center gap-2.5 overflow-hidden rounded-2xl border border-line bg-canvas p-2.5 text-left shadow-sm hover:border-accent"
                   >
                     {collection.cover ? (
@@ -971,7 +1030,7 @@ export default function Memories({
                 {hasUntagged && (
                   <button
                     type="button"
-                    onClick={() => { setView('all'); setActiveTag(UNTAGGED); resetPaging(); }}
+                    onClick={() => { setView('all'); setActiveTags([UNTAGGED]); resetPaging(); }}
                     className="flex min-h-24 items-center gap-2.5 rounded-2xl border border-dashed border-line2 bg-canvas/60 p-2.5 text-left"
                   >
                     <span className="grid h-14 w-14 shrink-0 place-items-center rounded-xl bg-surface2 text-ink2">
@@ -1017,7 +1076,7 @@ export default function Memories({
             {view === 'collection' && (
               <button
                 type="button"
-                onClick={() => { setView('overview'); setActiveTag(null); }}
+                onClick={() => { setView('overview'); setActiveTags([]); }}
                 className="min-h-11 rounded-full px-3 text-[11px] font-bold text-accent"
               >
                 ← {t(language, 'backToOverview')}
@@ -1042,7 +1101,7 @@ export default function Memories({
             <p className="mt-1 text-[11.5px] text-ink2">{t(language, 'emptyFilterBody')}</p>
             <button
               type="button"
-              onClick={() => { setActiveTag(null); setActiveDateFilter('all'); setTypeFilter('all'); setCollectionTag(null); resetPaging(); }}
+              onClick={clearAllFilters}
               className="mt-3 inline-flex min-h-11 items-center rounded-full bg-accent-soft px-4 text-[11.5px] font-bold text-accent"
             >
               {t(language, 'clearFilters')}

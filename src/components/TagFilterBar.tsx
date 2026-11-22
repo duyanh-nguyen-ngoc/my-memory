@@ -2,12 +2,12 @@ import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Search } from 'lucide-react';
 import type { Language } from '../types';
 import { t } from '../lib/i18n';
-import { sortTagOptions, type TagOption } from '../lib/tagOptions';
+import { sortTagOptions, UNTAGGED_VALUE, type TagOption } from '../lib/tagOptions';
 
 interface Props {
   language: Language;
   tags: TagOption[];
-  activeTag: string | null;
+  activeTags: string[];
   onSelect: (tag: string | null) => void;
   showUntagged?: boolean;
   untaggedValue?: string;
@@ -16,15 +16,13 @@ interface Props {
   searchThreshold?: number;
 }
 
-const DEFAULT_UNTAGGED = '__untagged__';
-
 export default function TagFilterBar({
   language,
   tags,
-  activeTag,
+  activeTags,
   onSelect,
   showUntagged = false,
-  untaggedValue = DEFAULT_UNTAGGED,
+  untaggedValue = UNTAGGED_VALUE,
   untaggedCount,
   collapsedCount = 5,
   searchThreshold = 12,
@@ -33,8 +31,8 @@ export default function TagFilterBar({
   const [search, setSearch] = useState('');
   const query = search.trim().toLocaleLowerCase();
   const sorted = useMemo(
-    () => sortTagOptions(tags, activeTag, untaggedValue, language === 'vi' ? 'vi' : 'en'),
-    [tags, activeTag, untaggedValue, language],
+    () => sortTagOptions(tags, activeTags, untaggedValue, language === 'vi' ? 'vi' : 'en'),
+    [tags, activeTags, untaggedValue, language],
   );
   const matching = query ? sorted.filter((option) => option.tag.toLocaleLowerCase().includes(query)) : sorted;
   const collapsed = !expanded && !query;
@@ -44,6 +42,8 @@ export default function TagFilterBar({
   const untaggedLabel = t(language, 'untagged');
   const showUntaggedChip =
     showUntagged && (!query || untaggedLabel.toLocaleLowerCase().includes(query));
+  const noneSelected = activeTags.length === 0;
+  const untaggedSelected = activeTags.includes(untaggedValue);
 
   const chipClass = (selected: boolean) =>
     `inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold transition-colors ${
@@ -79,19 +79,19 @@ export default function TagFilterBar({
         <button
           type="button"
           onClick={() => onSelect(null)}
-          aria-pressed={!activeTag}
-          className={chipClass(!activeTag)}
+          aria-pressed={noneSelected}
+          className={chipClass(noneSelected)}
         >
           {t(language, 'allTags')}
         </button>
 
         {visible.map(({ tag, count }) => {
-          const selected = activeTag === tag;
+          const selected = activeTags.includes(tag);
           return (
             <button
               key={tag}
               type="button"
-              onClick={() => onSelect(selected ? null : tag)}
+              onClick={() => onSelect(tag)}
               aria-pressed={selected}
               aria-label={count !== undefined ? `#${tag} — ${t(language, 'tagFilterCount', { n: count })}` : `#${tag}`}
               className={chipClass(selected)}
@@ -116,17 +116,17 @@ export default function TagFilterBar({
         {showUntaggedChip && (
           <button
             type="button"
-            onClick={() => onSelect(activeTag === untaggedValue ? null : untaggedValue)}
-            aria-pressed={activeTag === untaggedValue}
+            onClick={() => onSelect(untaggedValue)}
+            aria-pressed={untaggedSelected}
             aria-label={
               untaggedCount !== undefined
                 ? `${untaggedLabel} — ${t(language, 'tagFilterCount', { n: untaggedCount })}`
                 : untaggedLabel
             }
-            className={chipClass(activeTag === untaggedValue)}
+            className={chipClass(untaggedSelected)}
           >
             {untaggedLabel}
-            {countBadge(untaggedCount, activeTag === untaggedValue)}
+            {countBadge(untaggedCount, untaggedSelected)}
           </button>
         )}
 

@@ -23,19 +23,19 @@ import TagFilterBar from './TagFilterBar';
 import AnswerProof from './AnswerProof';
 import { sourceCountLabel } from '../lib/captureView';
 import { suggestQuestions } from '../lib/askSuggestions';
-import type { TagOption } from '../lib/tagOptions';
+import { toggleTagSelection, type TagOption } from '../lib/tagOptions';
 import type { QuickCapture } from './DesktopTopBar';
 
 interface Props {
   language: Language;
   nanoStatus: NanoAvailability;
-  onAsk: (question: string, captureId?: string, tag?: string | null) => Promise<AnswerResult>;
+  onAsk: (question: string, captureId?: string, tags?: string[]) => Promise<AnswerResult>;
   onOpenDetail: (capture: CaptureRecord) => void;
   onQuickCapture?: (kind: QuickCapture) => void;
   busy?: boolean;
   tags?: TagOption[];
-  activeTag?: string | null;
-  onActiveTagChange?: (tag: string | null) => void;
+  activeTags?: string[];
+  onActiveTagsChange?: (tags: string[]) => void;
   onTagNavigate?: (tag: string) => void;
   onOpenInTimeline?: (captureId: string) => void;
   recentQuestions?: string[];
@@ -54,8 +54,8 @@ export default function Ask({
   onOpenDetail,
   onQuickCapture,
   tags = [],
-  activeTag = null,
-  onActiveTagChange,
+  activeTags = [],
+  onActiveTagsChange,
   onTagNavigate,
   onOpenInTimeline,
   recentQuestions = [],
@@ -91,7 +91,7 @@ export default function Ask({
     if (answer) answerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
   }, [answer]);
 
-  const submit = async (question: string, captureId?: string, tag?: string | null) => {
+  const submit = async (question: string, captureId?: string, tagsOverride?: string[]) => {
     if (!question.trim()) return;
     // The latest request wins: an older, slower answer must never overwrite it,
     // and a new click is never ignored because a previous one is still running.
@@ -102,7 +102,7 @@ export default function Ask({
     setHasAsked(true);
     setIdeasOpen(false);
     try {
-      const result = await onAsk(question, captureId, tag !== undefined ? tag : activeTag);
+      const result = await onAsk(question, captureId, tagsOverride !== undefined ? tagsOverride : activeTags);
       if (seq !== requestSeq.current) return;
       setAnswer(result);
     } catch (err) {
@@ -211,29 +211,43 @@ export default function Ask({
             <TagFilterBar
               language={language}
               tags={tags}
-              activeTag={activeTag}
+              activeTags={activeTags}
               onSelect={(tag) => {
                 if (!tag) {
-                  onActiveTagChange?.(null);
+                  onActiveTagsChange?.([]);
                   return;
                 }
-                onActiveTagChange?.(tag);
-                const question = t(language, 'askTagQuestion', { tag });
-                setQuery(question);
-                void submit(question, undefined, tag);
+                const next = toggleTagSelection(activeTags, tag);
+                onActiveTagsChange?.(next);
+                if (next.length === 1 && !activeTags.includes(tag)) {
+                  const question = t(language, 'askTagQuestion', { tag: next[0] });
+                  setQuery(question);
+                  void submit(question, undefined, next);
+                }
               }}
             />
           </div>
         )}
 
-        {activeTag && (
-          <div className="flex items-center gap-2 rounded-xl border border-accent/30 bg-accent-soft px-3 py-2 text-[11.5px] font-bold text-accent">
-            <span className="min-w-0 flex-1 truncate">{t(language, 'askScopedTo', { tag: activeTag })}</span>
+        {activeTags.length > 0 && (
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-accent/30 bg-accent-soft px-3 py-2 text-[11.5px] font-bold text-accent">
+            <span>{t(language, 'askScopedLabel')}:</span>
+            {activeTags.map((tag) => (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => onActiveTagsChange?.(activeTags.filter((item) => item !== tag))}
+                aria-label={t(language, 'removeFilterAria', { label: `#${tag}` })}
+                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-canvas px-2.5 text-[11px] font-bold text-accent"
+              >
+                #{tag} <X size={12} />
+              </button>
+            ))}
             <button
               type="button"
-              onClick={() => onActiveTagChange?.(null)}
+              onClick={() => onActiveTagsChange?.([])}
               aria-label={t(language, 'clearScope')}
-              className="min-h-11 rounded-full px-3 text-[11px] font-bold"
+              className="ml-auto min-h-11 rounded-full px-3 text-[11px] font-bold"
             >
               {t(language, 'clearScope')}
             </button>
@@ -325,18 +339,18 @@ export default function Ask({
                     <Sparkles size={15} className="mt-0.5 shrink-0 text-accent" />
                     <p className="text-[11.5px] leading-snug text-ink2">{t(language, 'notFoundHint')}</p>
                   </div>
-                  {(activeTag || suggestions.length > 0) && (
+                  {(activeTags.length > 0 || suggestions.length > 0) && (
                     <div className="flex flex-wrap gap-1.5">
-                      {activeTag && (
+                      {activeTags.length > 0 && (
                         <button
                           type="button"
                           onClick={() => {
-                            onActiveTagChange?.(null);
-                            if (asked) void submit(asked, undefined, null);
+                            onActiveTagsChange?.([]);
+                            if (asked) void submit(asked, undefined, []);
                           }}
                           className="min-h-11 rounded-full border border-accent/40 bg-accent-soft px-3 text-[11px] font-bold text-accent"
                         >
-                          {t(language, 'clearScope')} (#{activeTag})
+                          {t(language, 'clearScope')} ({activeTags.map((tag) => `#${tag}`).join(', ')})
                         </button>
                       )}
                       {suggestions.slice(0, 3).map((s) => (

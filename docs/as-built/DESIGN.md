@@ -137,6 +137,12 @@ covers all site storage.
   using Firebase Cloud AI (`ONLY_IN_CLOUD` with `responseSchema`) for extraction
   instead of relying on the local Nano model while keeping originals strictly out
   of Firebase Storage and Firestore.
+- **Multi-tag filtering & Clear-all reset (2026-11-22):**
+  `activeTags: string[]` replaces single-tag state across `App`, `Memories`,
+  `Ask`, and `TagFilterBar` (OR match across selected `#tags`; `Untagged`
+  mutually exclusive). `collectionTag` was removed so `Clear all` and individual
+  filter-pill removals exit `collection` view cleanly back to `All memories`,
+  and the Tags popover stays open while toggling multiple tags.
 
 Prototype elements that are deliberately not implemented: GPS/camera EXIF
 fields, an Ask microphone, invented confidence or neural-index badges,

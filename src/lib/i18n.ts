@@ -353,6 +353,8 @@ const EN = {
   cloudExtractActiveBadge: 'Cloud extract enabled (this device only)',
   extractWithCloud: 'Extract with Cloud AI',
   extractingWithCloud: 'Extracting…',
+  askScopedLabel: 'Scoped to',
+  removeFilterAria: 'Remove {label} filter',
 };
 
 const VI: Record<keyof typeof EN, string> = {
@@ -708,6 +710,8 @@ const VI: Record<keyof typeof EN, string> = {
   cloudExtractActiveBadge: 'Đang bật trích xuất Cloud (chỉ máy này)',
   extractWithCloud: 'Trích xuất bằng Cloud AI',
   extractingWithCloud: 'Đang trích xuất…',
+  askScopedLabel: 'Giới hạn trong',
+  removeFilterAria: 'Bỏ lọc {label}',
 };
 
 export type TranslationKey = keyof typeof EN;

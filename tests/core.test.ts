@@ -19,7 +19,7 @@ import {
 } from '../src/lib/forget';
 import { detectTextProtection } from '../src/lib/protection';
 import { computeTagGroups, isSensitiveLabelToken, prepareEntityTag } from '../src/lib/tags';
-import { sortTagOptions } from '../src/lib/tagOptions';
+import { filterByTags, sortTagOptions, toggleTagSelection } from '../src/lib/tagOptions';
 import { parseExifDateTimeOriginal } from '../src/lib/exif';
 import { matchesDateFilter, countByType, navTarget, paginate } from '../src/lib/dateFilter';
 import { formatBytes } from '../src/lib/storage';
@@ -572,23 +572,41 @@ describe('entity approval and tag filter ordering', () => {
     assert.equal(prepareEntityTag('mat khau', [], capture)?.state, 'add');
   });
 
-  it('sorts tags by count, breaks ties alphabetically and pins the selected tag', () => {
+  it('sorts tags by count, breaks ties alphabetically and pins all selected tags', async () => {
     const options = [
       { tag: 'zeta', count: 1 },
       { tag: 'meeting', count: 9 },
       { tag: 'Casa', count: 9 },
       { tag: 'rare', count: 4 },
     ];
-    const sorted = sortTagOptions(options, null);
+    const sorted = sortTagOptions(options, []);
     assert.deepEqual(sorted.map((o) => o.tag), ['Casa', 'meeting', 'rare', 'zeta']);
-    const pinned = sortTagOptions(options, 'zeta');
-    assert.deepEqual(pinned.map((o) => o.tag), ['zeta', 'Casa', 'meeting', 'rare']);
-    assert.deepEqual(sortTagOptions(options, '__untagged__').map((o) => o.tag), [
+    const pinned = sortTagOptions(options, ['zeta', 'rare']);
+    assert.deepEqual(pinned.map((o) => o.tag), ['rare', 'zeta', 'Casa', 'meeting']);
+    assert.deepEqual(sortTagOptions(options, ['__untagged__']).map((o) => o.tag), [
       'Casa',
       'meeting',
       'rare',
       'zeta',
     ]);
+
+    let selected: string[] = [];
+    selected = toggleTagSelection(selected, 'receipts');
+    selected = toggleTagSelection(selected, 'health');
+    assert.deepEqual(selected, ['receipts', 'health']);
+    selected = toggleTagSelection(selected, 'receipts');
+    assert.deepEqual(selected, ['health']);
+    selected = toggleTagSelection(selected, '__untagged__');
+    assert.deepEqual(selected, ['__untagged__']);
+    selected = toggleTagSelection(selected, 'receipts');
+    assert.deepEqual(selected, ['receipts']);
+    assert.deepEqual(toggleTagSelection(selected, null), []);
+
+    const corpus = await createCorpus();
+    const multi = filterByTags(corpus, ['health', 'receipts']);
+    assert.deepEqual(multi.map((c) => c.id), ['cap_med', 'cap_lunch1', 'cap_lunch2']);
+    assert.equal(filterByTags(corpus, []).length, corpus.length);
+    assert.ok(filterByTags(corpus, ['__untagged__']).every((c) => !(c.tags || []).length));
   });
 });
 

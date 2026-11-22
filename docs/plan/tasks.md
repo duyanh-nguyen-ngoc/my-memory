@@ -1392,3 +1392,32 @@ never get stored in Firebase Storage or Firestore.
       Hosting live at <https://my-memory-hybrid-2026.web.app> (HTTP 200,
       `index-kbo1NohG.js` / `index-B9MxilHa.css`). Live Android/mobile Cloud AI
       extraction needs a manual browser test.
+
+## Multi-tag selection & Clear-all filter fix (2026-11-22)
+
+Scope: owner report — selecting `#tag` from Overview enters `collection` view
+with `Showing: #tag`, and clicking `Clear all` clears `activeTag` while leaving
+`collectionTag` / `view === 'collection'` active; also enable selecting multiple
+tags across `Memories` and `Ask`.
+
+- [x] `src/lib/tagOptions.ts`: update `sortTagOptions` to pin all selected
+      tags (`string[]`), and add pure `toggleTagSelection` and `filterByTags`
+      helpers (OR match across selected `#tags`, `Untagged` mutually exclusive).
+- [x] `src/components/Memories.tsx`: remove duplicate `collectionTag` state so
+      `activeTags` is the single source of truth; fix `Clear all` / `Clear
+      filters` and individual chip removal so `view === 'collection'` exits to
+      `'all'` when tags are cleared; support multi-select inside the Tags
+      popover (stays open while toggling `#tags`, closes on `All`, `Done`,
+      outside click, or `Escape`).
+- [x] `src/components/TagFilterBar.tsx`, `src/components/Ask.tsx`, `src/App.tsx`:
+      lift `activeTags: string[]` to `App.tsx`; support multi-tag scoping in
+      `handleAsk` and removable tag-scope chips in `Ask.tsx`.
+- [x] Verify: add unit tests in `tests/core.test.ts` (`sortTagOptions`,
+      `toggleTagSelection`, `filterByTags`, Clear-all reset), run `npm run
+      typecheck && npm run lint && npm test && npm run build`, and update
+      `docs/as-built/DESIGN.md` & `docs/as-built/VERIFICATION.md`.
+      Note (2026-11-22): typecheck, lint (0 warnings), 38/38 tests across 11
+      suites, and production build (`index-A4NN4RpR.js` / `index-BzK22BpU.css`)
+      pass. Live Hosting deployed at <https://my-memory-hybrid-2026.web.app>
+      (HTTP 200, serving `index-A4NN4RpR.js` / `index-BzK22BpU.css`). Live
+      browser check of multi-tag popover & Clear-all collection exit pending.
