@@ -9,6 +9,16 @@ export interface DemoLoopProgress {
   trashed: boolean;
 }
 
+export type DemoStepKey = keyof DemoLoopProgress;
+export type DemoStepLabel = 'demoStepCapture' | 'demoStepAsk' | 'demoStepForget' | 'demoStepTrash';
+
+export const DEMO_STEPS: { key: DemoStepKey; labelKey: DemoStepLabel; tab: Tab }[] = [
+  { key: 'captured', labelKey: 'demoStepCapture', tab: 'memories' },
+  { key: 'asked', labelKey: 'demoStepAsk', tab: 'ask' },
+  { key: 'reviewed', labelKey: 'demoStepForget', tab: 'forget' },
+  { key: 'trashed', labelKey: 'demoStepTrash', tab: 'trash' },
+];
+
 interface Props {
   language: Language;
   progress: DemoLoopProgress;
@@ -17,13 +27,7 @@ interface Props {
 }
 
 export default function DemoWalkthrough({ language, progress, onJump, onDismiss }: Props) {
-  const steps: { key: keyof DemoLoopProgress; labelKey: 'demoStepCapture' | 'demoStepAsk' | 'demoStepForget' | 'demoStepTrash'; tab: Tab }[] = [
-    { key: 'captured', labelKey: 'demoStepCapture', tab: 'memories' },
-    { key: 'asked', labelKey: 'demoStepAsk', tab: 'ask' },
-    { key: 'reviewed', labelKey: 'demoStepForget', tab: 'forget' },
-    { key: 'trashed', labelKey: 'demoStepTrash', tab: 'trash' },
-  ];
-  const allDone = steps.every((step) => progress[step.key]);
+  const allDone = DEMO_STEPS.every((step) => progress[step.key]);
 
   return (
     <section
@@ -44,7 +48,7 @@ export default function DemoWalkthrough({ language, progress, onJump, onDismiss 
         </button>
       </div>
       <div className="mt-1.5 grid gap-1.5 sm:grid-cols-2 lg:grid-cols-4">
-        {steps.map((step) => {
+        {DEMO_STEPS.map((step) => {
           const done = progress[step.key];
           return (
             <button

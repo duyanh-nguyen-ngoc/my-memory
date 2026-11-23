@@ -17,7 +17,7 @@
 | UI-005 | Memory detail sheet | tap a capture | bottom sheet < 768, right drawer 768–1023, centred window >= 1024 | touch, arrow keys >= 1024 |
 | UI-006 | HUD | in every tab, collapsible | responsive, aligned with content width | read-only |
 | UI-007 | Toast | after trashing/restoring | fixed bottom (above safe area) | undo / dismiss |
-| UI-008 | Tag rail | `SideNav`, tabs `memories` / `ask` | desktop >= 768 only (hidden with `SideNav` below `md`) | multi-select `#tag` rows with counts, All / Untagged, search, expand |
+| UI-008 | Sidebar browse rails | `SideNav`, tabs `memories` / `ask`; FILTERS on `memories`; demo checklist in demo mode | desktop >= 768 only (hidden with `SideNav` below `md`) | `#tag` rows with counts, type/date rows, Group-by-tag toggle, 4-loop checklist |
 
 ### Responsive layout (2026-11-21)
 
@@ -171,6 +171,31 @@ covers all site storage.
   **session-only** state (no user-meta write), so the guide re-offers itself in
   every demo session; loop 4 ticks on jumping to Trash, matching its label
   "Check 30-day Trash", and Restore was confirmed working separately.
+
+### Desktop sidebar browsing & demo checklist (2026-11-23)
+
+Owner follow-up: with tags in the rail, the main column still showed the demo
+guide card plus type/date/Group-by-tag chrome. On `md+` those controls have
+moved left and main keeps only the greeting card, the small actions strip
+(suggested-tags pill, trash count, refresh) and the content:
+
+- **FILTERS (UI-008, `memories` only):** type rows (All memories / Photos /
+  Voice / Notes with counts), date rows (Any time / This week / This month /
+  This year / Older) and a Group-by-tag toggle. `typeFilter`, `dateFilter` and
+  `groupByTag` moved from `Memories` local state to `App`, shared with the
+  mobile strip (`FilterRail` and the old dropdowns are two renderings of one
+  state). Tag → type → date filter order and paging resets are unchanged; like
+  the mobile controls, a non-default filter selected in the sidebar switches
+  Overview to All memories. The main strip keeps only actions, and shrinks to
+  `w-fit` at `md+`.
+- **Demo checklist (UI-008, demo mode, all tabs):** a compact vertical 4-step
+  list in the sidebar reuses `DEMO_STEPS` from `DemoWalkthrough` and a single
+  `handleDemoJump` in `App`, so ticks (including Trash tick-on-jump), Hide
+  guide and session-only progress behave exactly as before. The original guide
+  card renders below `md` only.
+
+Below `md` nothing changed: the filter strip and guide card are still in the
+main column, verified in a 375px browser pass.
 
 Prototype elements that are deliberately not implemented: GPS/camera EXIF
 fields, an Ask microphone, invented confidence or neural-index badges,

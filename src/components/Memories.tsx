@@ -46,6 +46,12 @@ interface Props {
   trashDays?: number;
   activeTags?: string[];
   onActiveTagsChange?: (tags: string[]) => void;
+  typeFilter: TypeFilter;
+  onTypeFilterChange: (value: TypeFilter) => void;
+  dateFilter: DateFilter;
+  onDateFilterChange: (value: DateFilter) => void;
+  groupByTag: boolean;
+  onGroupByTagChange: (next: boolean) => void;
   captureRequest?: { kind: 'photo' | 'voice' | 'note'; nonce: number };
   displayName?: string | null;
   storageUsage?: number | null;
@@ -120,6 +126,12 @@ export default function Memories({
   trashDays = 30,
   activeTags: sharedActiveTags = [],
   onActiveTagsChange,
+  typeFilter,
+  onTypeFilterChange,
+  dateFilter,
+  onDateFilterChange,
+  groupByTag,
+  onGroupByTagChange,
   captureRequest,
   displayName,
   storageUsage,
@@ -157,8 +169,6 @@ export default function Memories({
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [renameValue, setRenameValue] = useState('');
   const [confirmTrash, setConfirmTrash] = useState<CaptureRecord | null>(null);
-  const [activeDateFilter, setActiveDateFilter] = useState<DateFilter>('all');
-  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [view, setView] = useState<'overview' | 'all' | 'collection'>(() =>
     sharedActiveTags.length > 0 ? 'all' : 'overview',
   );
@@ -180,7 +190,6 @@ export default function Memories({
   useOutsideDismiss(tagsRef, tagsOpen, () => setTagsOpen(false));
   useDialog(suggestionsRef, suggestionsOpen, () => setSuggestionsOpen(false));
   useDialog(trashConfirmRef, Boolean(confirmTrash), () => setConfirmTrash(null));
-  const [groupByTag, setGroupByTag] = useState(false);
   const online = useOnlineStatus();
   // Must match Tailwind's xl breakpoint (80rem).
   const wide = useMediaQuery('(min-width: 80rem)');
@@ -192,8 +201,10 @@ export default function Memories({
   useEffect(() => {
     if (activeTags.length > 0 && view === 'overview') setView('all');
     else if (activeTags.length === 0 && view === 'collection') setView('all');
+    if (groupByTag && view === 'overview') setView('all');
+    if ((typeFilter !== 'all' || dateFilter !== 'all') && view === 'overview') setView('all');
     setPage(0);
-  }, [activeTags, view]);
+  }, [activeTags, groupByTag, typeFilter, dateFilter, view]);
 
   const stopTracks = () => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -355,7 +366,7 @@ export default function Memories({
   const selectedTags = activeTags.filter((tag) => tag === UNTAGGED || allTags.includes(tag));
   const tagFiltered = filterByTags(visibleCaptures, selectedTags, UNTAGGED);
   const typeFiltered = typeFilter === 'all' ? tagFiltered : tagFiltered.filter((c) => c.type === typeFilter);
-  const dateFiltered = typeFiltered.filter((c) => matchesDateFilter(c.capturedAt, activeDateFilter));
+  const dateFiltered = typeFiltered.filter((c) => matchesDateFilter(c.capturedAt, dateFilter));
   const collections: TagCollection[] = tagCollections(visibleCaptures);
   const recent = recentCaptures(visibleCaptures);
   const gridItems = view === 'overview' ? [] : dateFiltered;
@@ -532,11 +543,11 @@ export default function Memories({
   const typeLabelFor = (value: TypeFilter) =>
     value === 'all' ? t(language, 'allMemoriesCount') : t(language, value === 'photo' ? 'photosCount' : value === 'voice' ? 'voiceCount' : 'notesCount');
 
-  const filtersActive = activeDateFilter !== 'all' || typeFilter !== 'all' || selectedTags.length > 0;
+  const filtersActive = dateFilter !== 'all' || typeFilter !== 'all' || selectedTags.length > 0;
   const clearAllFilters = () => {
     setActiveTags([]);
-    setActiveDateFilter('all');
-    setTypeFilter('all');
+    onDateFilterChange('all');
+    onTypeFilterChange('all');
     if (view === 'collection') setView('all');
     resetPaging();
   };
@@ -656,8 +667,8 @@ export default function Memories({
           onChange={(event) => { void handlePhotoBatch(event.target.files); event.target.value = ''; }}
         />
 
-        <div className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-canvas/95 px-3 py-2 shadow-sm backdrop-blur">
-          <div ref={typesRef} className="relative">
+        <div className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-canvas/95 px-3 py-2 shadow-sm backdrop-blur md:w-fit">
+          <div ref={typesRef} className="relative md:hidden">
             <button
               type="button"
               onClick={() => { setTypesOpen(!typesOpen); setTagsOpen(false); setDatesOpen(false); }}
@@ -673,7 +684,7 @@ export default function Memories({
                     key={value}
                     type="button"
                     onClick={() => {
-                      setTypeFilter(value);
+                      onTypeFilterChange(value);
                       if (view === 'overview' && value !== 'all') setView('all');
                       resetPaging();
                       setTypesOpen(false);
@@ -686,14 +697,14 @@ export default function Memories({
               </div>
             )}
           </div>
-          <div ref={datesRef} className="relative">
+          <div ref={datesRef} className="relative md:hidden">
             <button
               type="button"
               onClick={() => { setDatesOpen(!datesOpen); setTagsOpen(false); setTypesOpen(false); }}
               aria-expanded={datesOpen}
               className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface2 px-3 text-[11px] font-bold text-ink2"
             >
-              {t(language, dateOptions.find((option) => option.value === activeDateFilter)!.key)}
+              {t(language, dateOptions.find((option) => option.value === dateFilter)!.key)}
             </button>
             {datesOpen && (
               <div className="absolute left-0 top-12 z-30 w-44 rounded-xl border border-line bg-canvas p-1 shadow-lg">
@@ -702,7 +713,7 @@ export default function Memories({
                     key={option.value}
                     type="button"
                     onClick={() => {
-                      setActiveDateFilter(option.value);
+                      onDateFilterChange(option.value);
                       if (view === 'overview' && option.value !== 'all') setView('all');
                       resetPaging();
                       setDatesOpen(false);
@@ -760,11 +771,11 @@ export default function Memories({
             type="button"
             onClick={() => {
               const next = !groupByTag;
-              setGroupByTag(next);
+              onGroupByTagChange(next);
               if (view === 'overview' && next) setView('all');
             }}
             aria-pressed={groupByTag}
-            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold ${groupByTag ? 'border-teal bg-teal text-white' : 'border-line bg-canvas text-ink2'}`}
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold md:hidden ${groupByTag ? 'border-teal bg-teal text-white' : 'border-line bg-canvas text-ink2'}`}
           >
             <Tag size={13} /> {t(language, 'groupByTag')}
           </button>
@@ -805,21 +816,21 @@ export default function Memories({
             {typeFilter !== 'all' && (
               <button
                 type="button"
-                onClick={() => { setTypeFilter('all'); resetPaging(); }}
+                onClick={() => { onTypeFilterChange('all'); resetPaging(); }}
                 aria-label={t(language, 'removeFilterAria', { label: typeLabelFor(typeFilter) })}
                 className="inline-flex min-h-11 items-center gap-1 rounded-full bg-surface2 px-3 py-1 font-semibold hover:bg-line/50"
               >
                 {typeLabelFor(typeFilter)} <X size={12} />
               </button>
             )}
-            {activeDateFilter !== 'all' && (
+            {dateFilter !== 'all' && (
               <button
                 type="button"
-                onClick={() => { setActiveDateFilter('all'); resetPaging(); }}
-                aria-label={t(language, 'removeFilterAria', { label: t(language, dateOptions.find((option) => option.value === activeDateFilter)!.key) })}
+                onClick={() => { onDateFilterChange('all'); resetPaging(); }}
+                aria-label={t(language, 'removeFilterAria', { label: t(language, dateOptions.find((option) => option.value === dateFilter)!.key) })}
                 className="inline-flex min-h-11 items-center gap-1 rounded-full bg-surface2 px-3 py-1 font-semibold hover:bg-line/50"
               >
-                {t(language, dateOptions.find((option) => option.value === activeDateFilter)!.key)} <X size={12} />
+                {t(language, dateOptions.find((option) => option.value === dateFilter)!.key)} <X size={12} />
               </button>
             )}
             {selectedTags.map((tag) => {

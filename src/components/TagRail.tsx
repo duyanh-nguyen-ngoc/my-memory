@@ -67,7 +67,7 @@ export default function TagRail({
     ) : null;
 
   return (
-    <section aria-label={t(language, 'tagsSection')} className="flex min-h-0 flex-1 flex-col">
+    <section aria-label={t(language, 'tagsSection')} className="flex flex-col">
       <div className="flex items-center justify-between gap-1 px-3 pb-1">
         <h2 className="text-[11px] font-bold uppercase tracking-wide text-ink3">{t(language, 'tagsSection')}</h2>
         {activeTags.length > 0 && (
@@ -94,7 +94,7 @@ export default function TagRail({
         </div>
       )}
 
-      <div className="min-h-0 flex-1 overflow-y-auto pr-0.5">
+      <div className="max-h-72 overflow-y-auto pr-0.5">
         <ul className="space-y-0.5">
           <li>
             <button type="button" onClick={() => onToggleTag(null)} aria-pressed={noneSelected} className={rowClass(noneSelected)}>

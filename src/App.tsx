@@ -14,6 +14,7 @@ import type {
 } from './types';
 import { isFirebaseConfigured, settings } from './lib/config';
 import { useStorageEstimate } from './lib/storage';
+import { countByType, type DateFilter, type TypeFilter } from './lib/dateFilter';
 import { validExpiry } from './lib/expiry';
 import {
   initFirebase,
@@ -103,6 +104,9 @@ export default function App() {
   const [renamedTagGroups, setRenamedTagGroups] = useState<Record<string, string>>({});
   const [tagGroups, setTagGroups] = useState<TagGroupProposal[]>([]);
   const [activeTags, setActiveTags] = useState<string[]>([]);
+  const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
+  const [dateFilter, setDateFilter] = useState<DateFilter>('all');
+  const [groupByTag, setGroupByTag] = useState(false);
   const activeUidRef = useRef<string | undefined>(undefined);
   const [trashReturnTab, setTrashReturnTab] = useState<Tab>('forget');
   const [firebaseError, setFirebaseError] = useState<string | null>(null);
@@ -347,6 +351,9 @@ export default function App() {
     setInspectedId(null);
     setDetailOrder([]);
     setToast(null);
+    setTypeFilter('all');
+    setDateFilter('all');
+    setGroupByTag(false);
     setDemoProgress({ captured: false, asked: false, reviewed: false, trashed: false });
     setDemoGuideHidden(false);
     await loadWorkspaceForSession(nextSession);
@@ -368,6 +375,9 @@ export default function App() {
     setCloudConsentOpen(false);
     setPendingReExtractCapture(null);
     setActiveTags([]);
+    setTypeFilter('all');
+    setDateFilter('all');
+    setGroupByTag(false);
     activeUidRef.current = undefined;
     setSelectedId(null);
     setInspectedId(null);
@@ -748,6 +758,15 @@ export default function App() {
     setTab(nextTab);
   };
 
+  // Shared by the mobile guide card and the desktop sidebar checklist.
+  const handleDemoJump = (nextTab: Tab) => {
+    if (nextTab === 'trash') {
+      setTrashReturnTab(tab === 'trash' ? trashReturnTab : tab);
+      setDemoProgress((prev) => ({ ...prev, trashed: true }));
+    }
+    handleTabChange(nextTab);
+  };
+
   const handleTopSearch = (query: string) => {
     setAskSeed(query);
     setAskCaptureId(undefined);
@@ -955,6 +974,17 @@ export default function App() {
         onToggleTag={(tag) => setActiveTags(toggleTagSelection(activeTags, tag))}
         untaggedCount={untaggedCount}
         showUntagged={untaggedCount > 0}
+        typeFilter={typeFilter}
+        onTypeFilterChange={setTypeFilter}
+        dateFilter={dateFilter}
+        onDateFilterChange={setDateFilter}
+        groupByTag={groupByTag}
+        onGroupByTagChange={setGroupByTag}
+        typeCounts={countByType(activeCaptures)}
+        demoMode={session.mode === 'demo'}
+        demoProgress={demoProgress}
+        onDemoJump={handleDemoJump}
+        onDemoHide={() => setDemoGuideHidden(true)}
       />
       <div className="flex min-w-0 flex-1 flex-col">
       <DesktopTopBar
@@ -1016,18 +1046,14 @@ export default function App() {
           </div>
         )}
         {session.mode === 'demo' && !demoGuideHidden && (
-          <DemoWalkthrough
-            language={language}
-            progress={demoProgress}
-            onJump={(nextTab) => {
-              if (nextTab === 'trash') {
-                setTrashReturnTab(tab === 'trash' ? trashReturnTab : tab);
-                setDemoProgress((prev) => ({ ...prev, trashed: true }));
-              }
-              handleTabChange(nextTab);
-            }}
-            onDismiss={() => setDemoGuideHidden(true)}
-          />
+          <div className="md:hidden">
+            <DemoWalkthrough
+              language={language}
+              progress={demoProgress}
+              onJump={handleDemoJump}
+              onDismiss={() => setDemoGuideHidden(true)}
+            />
+          </div>
         )}
         {tab === 'memories' && (
           <Memories
@@ -1058,6 +1084,12 @@ export default function App() {
             trashDays={settings.trashRetentionDays}
             activeTags={activeTags}
             onActiveTagsChange={setActiveTags}
+            typeFilter={typeFilter}
+            onTypeFilterChange={setTypeFilter}
+            dateFilter={dateFilter}
+            onDateFilterChange={setDateFilter}
+            groupByTag={groupByTag}
+            onGroupByTagChange={setGroupByTag}
             captureRequest={captureRequest}
             displayName={session.mode === 'google' ? session.displayName || session.email?.split('@')[0] : null}
             storageUsage={storageUsage}

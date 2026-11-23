@@ -1523,3 +1523,44 @@ transcript-less voice memos exposed the button against placeholder text.
       Live URL <https://my-memory-hybrid-2026.web.app> returned HTTP 200 and
       serves `index-DS_Hs7YJ.js` / `index-TkbV2rba.css`, matching the local
       build. Includes the desktop tag rail and the Cloud AI extraction fixes.
+
+## Desktop sidebar owns browsing (2026-11-23)
+
+Scope: owner follow-up — after the tag rail, "Try the 4 core loops",
+"All memories 17", "Any time" and "Group by tag" are still in the main column.
+Target: on `md+` the `SideNav` owns nav → demo checklist → TAGS → FILTERS →
+footer, and main keeps only the greeting card + content. Mobile (< md) keeps
+the current filter strip and guide card unchanged. No data, privacy, inference
+or forgetting behaviour changes.
+
+- [x] `src/components/FilterRail.tsx` (new): type radio rows (All/Photos/Voice/
+      Notes with counts), date radio rows (Any time…Older) and a Group-by-tag
+      toggle; `min-h-11`, `aria-pressed`, EN/VI via existing keys.
+- [x] `src/components/DemoChecklist.tsx` (new): compact vertical 4-step version
+      of the demo guide, reusing exported step metadata from `DemoWalkthrough`;
+      ticks, jump (incl. Trash tick-on-jump) and Hide guide work as today.
+- [x] `src/App.tsx`: lift `typeFilter`, `dateFilter`, `groupByTag` from
+      `Memories` to shared state; compute/pass type counts; extract one
+      `handleDemoJump`; render the existing guide card below `md` only and the
+      new checklist in `SideNav` for demo mode.
+- [x] `src/components/SideNav.tsx`: render the demo checklist (all tabs, demo
+      mode only) and the FILTERS section (`memories` only, below TAGS) with a
+      scrollable, footer-safe layout.
+- [x] `src/components/Memories.tsx`: accept the three lifted filter props;
+      hide type/date dropdowns and Group-by-tag button at `md+` (mobile strip
+      unchanged); keep tag → type → date filter order and paging resets.
+- [x] `src/lib/i18n.ts`: `filtersSection` EN/VI (reuse existing filter labels).
+- [x] Docs: `docs/as-built/DESIGN.md` (UI-002/UI-008 + dated note) and
+      `docs/as-built/VERIFICATION.md`.
+- [x] Verify: `npm run typecheck && npm run lint && npm test && npm run build`
+      plus a headless Chromium pass at 1440px (sidebar filters combine with the
+      tag rail, guide completes all 4 loops from the sidebar) and a 375px check
+      that the mobile strip still works.
+
+      Note (2026-11-23): all items implemented and verified — typecheck, lint,
+      39/39 tests and production build pass; headless Chromium (Playwright)
+      28/28 checks passed at 1440px and 375px: sidebar type/date/group-by-tag
+      filter and switch the view out of Overview, the guide checklist ticks all
+      four loops, and the mobile strip/guide card remain intact. No new unit
+      tests (pure filter logic is unchanged and already covered); the two
+      renderings share one state in `App`. Not committed/deployed in this pass.

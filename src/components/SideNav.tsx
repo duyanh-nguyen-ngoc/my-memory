@@ -1,5 +1,6 @@
 import { Fingerprint } from 'lucide-react';
 import type { AuthSession, Language, Tab } from '../types';
+import type { DateFilter, TypeFilter } from '../lib/dateFilter';
 import { t } from '../lib/i18n';
 import { formatBytes, useStorageEstimate } from '../lib/storage';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
@@ -7,6 +8,9 @@ import type { TagOption } from '../lib/tagOptions';
 import { NAV_ITEMS } from './BottomNav';
 import AccountMenu from './AccountMenu';
 import TagRail from './TagRail';
+import FilterRail from './FilterRail';
+import DemoChecklist from './DemoChecklist';
+import type { DemoLoopProgress } from './DemoWalkthrough';
 
 interface Props {
   active: Tab;
@@ -26,6 +30,17 @@ interface Props {
   onToggleTag?: (tag: string | null) => void;
   untaggedCount?: number;
   showUntagged?: boolean;
+  typeFilter?: TypeFilter;
+  onTypeFilterChange?: (value: TypeFilter) => void;
+  dateFilter?: DateFilter;
+  onDateFilterChange?: (value: DateFilter) => void;
+  groupByTag?: boolean;
+  onGroupByTagChange?: (next: boolean) => void;
+  typeCounts?: Record<TypeFilter, number>;
+  demoMode?: boolean;
+  demoProgress?: DemoLoopProgress;
+  onDemoJump?: (tab: Tab) => void;
+  onDemoHide?: () => void;
 }
 
 export default function SideNav({
@@ -46,6 +61,17 @@ export default function SideNav({
   onToggleTag,
   untaggedCount = 0,
   showUntagged = false,
+  typeFilter = 'all',
+  onTypeFilterChange,
+  dateFilter = 'all',
+  onDateFilterChange,
+  groupByTag = false,
+  onGroupByTagChange,
+  typeCounts,
+  demoMode = false,
+  demoProgress,
+  onDemoJump,
+  onDemoHide,
 }: Props) {
   const online = useOnlineStatus();
   const storageUsage = useStorageEstimate();
@@ -93,10 +119,23 @@ export default function SideNav({
         );
       })}
 
+      {/* Demo guide lives in the sidebar on desktop; the card in main is
+          rendered only below md. */}
+      {demoMode && demoProgress && onDemoJump && onDemoHide && (
+        <div className="mt-4 border-t border-line pt-3">
+          <DemoChecklist
+            language={language}
+            progress={demoProgress}
+            onJump={onDemoJump}
+            onDismiss={onDemoHide}
+          />
+        </div>
+      )}
+
       {/* Tag rail: desktop-only, and only where the shared activeTags scope
           means something (Memories filters, Ask scopes answers). */}
       {onToggleTag && (active === 'memories' || active === 'ask') && (tags.length > 0 || showUntagged) && (
-        <div className="mt-4 flex min-h-0 flex-1 flex-col">
+        <div className="mt-4 flex flex-col">
           <TagRail
             language={language}
             tags={tags}
@@ -104,6 +143,23 @@ export default function SideNav({
             onToggleTag={onToggleTag}
             showUntagged={showUntagged}
             untaggedCount={untaggedCount}
+          />
+        </div>
+      )}
+
+      {/* Filters are a Memories-only axis; Ask scopes by tag, Forget/Trash
+          have no browse filters. */}
+      {active === 'memories' && onTypeFilterChange && onDateFilterChange && onGroupByTagChange && typeCounts && (
+        <div className="mt-4 border-t border-line pt-3">
+          <FilterRail
+            language={language}
+            typeFilter={typeFilter}
+            onTypeFilterChange={onTypeFilterChange}
+            dateFilter={dateFilter}
+            onDateFilterChange={onDateFilterChange}
+            groupByTag={groupByTag}
+            onGroupByTagChange={onGroupByTagChange}
+            typeCounts={typeCounts}
           />
         </div>
       )}
