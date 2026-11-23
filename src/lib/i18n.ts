@@ -117,6 +117,7 @@ const EN = {
   ariaEntityTagged: '{tag} is already a tag',
   autoBadge: 'auto',
   allTags: 'All',
+  tagsSection: 'Tags',
   tagFilterMore: '+{n} more',
   tagFilterLess: 'Show less',
   tagFilterSearch: 'Filter tags…',
@@ -353,6 +354,7 @@ const EN = {
   cloudExtractActiveBadge: 'Cloud extract enabled (this device only)',
   extractWithCloud: 'Extract with Cloud AI',
   extractingWithCloud: 'Extracting…',
+  cloudExtractFailed: 'Cloud AI extraction failed: {msg}',
   askScopedLabel: 'Scoped to',
   removeFilterAria: 'Remove {label} filter',
 };
@@ -474,6 +476,7 @@ const VI: Record<keyof typeof EN, string> = {
   ariaEntityTagged: '{tag} đã là tag',
   autoBadge: 'tự động',
   allTags: 'Tất cả',
+  tagsSection: 'Thẻ',
   tagFilterMore: '+{n} thêm',
   tagFilterLess: 'Thu gọn',
   tagFilterSearch: 'Lọc tag…',
@@ -710,6 +713,7 @@ const VI: Record<keyof typeof EN, string> = {
   cloudExtractActiveBadge: 'Đang bật trích xuất Cloud (chỉ máy này)',
   extractWithCloud: 'Trích xuất bằng Cloud AI',
   extractingWithCloud: 'Đang trích xuất…',
+  cloudExtractFailed: 'Trích xuất Cloud AI thất bại: {msg}',
   askScopedLabel: 'Giới hạn trong',
   removeFilterAria: 'Bỏ lọc {label}',
 };

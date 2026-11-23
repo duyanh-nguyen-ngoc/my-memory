@@ -84,8 +84,61 @@ function toSdkSource(
 
 function dataUrlToPart(dataUrl: string) {
   const [header, data] = dataUrl.split(',');
-  const mimeType = header.match(/data:(.*?);base64/)?.[1] || 'image/jpeg';
+  const mimeType = header.match(/data:([^;,]+)/)?.[1] || 'image/jpeg';
   return { type: 'inlineData', inlineData: { data: data || '', mimeType } };
+}
+
+/** Downscale large photos in memory only for the transient Cloud AI payload; originals stay untouched. */
+async function prepareCloudImageDataUrl(dataUrl: string): Promise<string> {
+  if (typeof document === 'undefined' || dataUrl.length <= 450_000) return dataUrl;
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const maxSide = 1600;
+        const scale = Math.min(1, maxSide / Math.max(img.width || maxSide, img.height || maxSide));
+        const width = Math.max(1, Math.round((img.width || maxSide) * scale));
+        const height = Math.max(1, Math.round((img.height || maxSide) * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(dataUrl);
+          return;
+        }
+        ctx.drawImage(img, 0, 0, width, height);
+        const compressed = canvas.toDataURL('image/jpeg', 0.85);
+        resolve(compressed.length < dataUrl.length ? compressed : dataUrl);
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
+export function parseExtractionJson(raw: string): { summary?: string; entities?: string[]; expiryDate?: string | null } {
+  const unfenced = raw
+    .trim()
+    .replace(/^```(?:json)?\s*/i, '')
+    .replace(/\s*```$/i, '')
+    .trim();
+  try {
+    return JSON.parse(unfenced) as { summary?: string; entities?: string[]; expiryDate?: string | null };
+  } catch {
+    const start = unfenced.indexOf('{');
+    const end = unfenced.lastIndexOf('}');
+    if (start !== -1 && end > start) {
+      return JSON.parse(unfenced.slice(start, end + 1)) as {
+        summary?: string;
+        entities?: string[];
+        expiryDate?: string | null;
+      };
+    }
+    throw new Error('Invalid extraction JSON');
+  }
 }
 
 function simulatedExtraction(req: ExtractionRequest): ExtractionResult {
@@ -184,8 +237,9 @@ export async function extractCapture(
 
     const prompt =
       'Extract a one-line summary, a flat list of factual entities (names, amounts, dates, plates, passwords), and an explicitly stated expiry date (YYYY-MM) or null. Return JSON only.';
-    const parts: unknown[] = req.imageDataUrl
-      ? [prompt, dataUrlToPart(req.imageDataUrl)]
+    const cloudImage = useCloud && req.imageDataUrl ? await prepareCloudImageDataUrl(req.imageDataUrl) : req.imageDataUrl;
+    const parts: unknown[] = cloudImage
+      ? [prompt, dataUrlToPart(cloudImage)]
       : [`${prompt}\n\nCapture text:\n${req.text || ''}`];
 
     let result;
@@ -197,25 +251,24 @@ export async function extractCapture(
         const model = buildCloud(settings.cloudModel);
         result = await withTimeout(
           model.generateContent(parts as Parameters<GenerativeModel['generateContent']>[0]),
-          LONG_CLOUD_TIMEOUT_MS,
+          CLOUD_EXTRACT_TIMEOUT_MS,
           'Cloud extraction',
         );
       } catch (primaryError) {
-        if (settings.cloudModel === FALLBACK_CLOUD_MODEL || !isTransientAiError(primaryError)) {
+        if (settings.cloudModel === FALLBACK_CLOUD_MODEL || !shouldRetryCloudFallback(primaryError)) {
           throw primaryError;
         }
         console.warn('[ai] primary cloud extraction failed; retrying with fallback', primaryError);
         const fallbackModel = buildCloud(FALLBACK_CLOUD_MODEL);
         result = await withTimeout(
           fallbackModel.generateContent(parts as Parameters<GenerativeModel['generateContent']>[0]),
-          LONG_CLOUD_TIMEOUT_MS,
+          CLOUD_EXTRACT_TIMEOUT_MS,
           'Fallback cloud extraction',
         );
       }
     }
 
-    const raw = result.response.text().trim();
-    const parsed = JSON.parse(raw) as { summary?: string; entities?: string[]; expiryDate?: string | null };
+    const parsed = parseExtractionJson(result.response.text());
     if (!parsed.summary || !Array.isArray(parsed.entities)) throw new Error('Invalid extraction schema');
     const sdkSource = (result.response as unknown as { inferenceSource?: unknown }).inferenceSource;
     const source = toSdkSource(sdkSource, SdkInferenceSource);
@@ -398,6 +451,7 @@ function simulatedAnswer(question: string, captures: CaptureRecord[], intent: 's
 
 const SHORT_ON_DEVICE_TIMEOUT_MS = 8_000;
 const LONG_CLOUD_TIMEOUT_MS = 12_000;
+const CLOUD_EXTRACT_TIMEOUT_MS = 25_000;
 
 export function withTimeout<T>(promise: Promise<T>, ms: number, label = 'AI call'): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -418,6 +472,17 @@ export function isTransientAiError(error: unknown): boolean {
     return false;
   }
   return /500|502|503|504|unavailable|overloaded|internal|model/.test(message);
+}
+
+/** Cloud model retry also covers 404 / unsupported primary model IDs so
+ * `FALLBACK_CLOUD_MODEL` can recover when a configured model ID is unavailable. */
+export function shouldRetryCloudFallback(error: unknown): boolean {
+  if (isTransientAiError(error)) return true;
+  const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
+  if (/403|401|permission|app.?check|unauthori[sz]ed|forbidden|quota|429|offline|network|failed to fetch|timed out|api key/.test(message)) {
+    return false;
+  }
+  return /404|not.?found|unsupported/.test(message);
 }
 
 function localAnswer(

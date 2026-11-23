@@ -1421,3 +1421,31 @@ tags across `Memories` and `Ask`.
       pass. Live Hosting deployed at <https://my-memory-hybrid-2026.web.app>
       (HTTP 200, serving `index-A4NN4RpR.js` / `index-BzK22BpU.css`). Live
       browser check of multi-tag popover & Clear-all collection exit pending.
+
+## Fix Cloud AI extraction errors, payload resize & modal focus (2026-11-23)
+
+Scope: owner reported "Extract with Cloud AI" did not work. Root causes fixed:
+(1) `runReExtractCloud` & `handleCapture` silently swallowed `result.error` with
+no toast or UI alert; (2) `DetailSheet` and `CloudExtractDialog` shared active
+`useDialog` traps so `CloudExtractDialog` lost focus/Escape; (3) large phone
+images exceeded the 12 s timeout without transient downscaling; (4) fenced JSON
+and 404 model-unavailable errors blocked `FALLBACK_CLOUD_MODEL` retry; (5)
+transcript-less voice memos exposed the button against placeholder text.
+
+- [x] `src/lib/ai.ts`: add `prepareCloudImageDataUrl` (transient <=1600px JPEG
+      resize for large photos without altering `originalRef`), 25 s extraction
+      timeout, `parseExtractionJson` (fence-tolerant), `shouldRetryCloudFallback`
+      (retries `FALLBACK_CLOUD_MODEL` on 404/model errors as well as transient
+      5xx), and clean MIME regex in `dataUrlToPart`.
+- [x] `src/components/DetailSheet.tsx`, `src/App.tsx`, `src/lib/i18n.ts`: pause
+      `DetailSheet` `useDialog` while `CloudExtractDialog` is open; surface
+      extraction errors via inline alert in `DetailSheet` and `Toast` in
+      `App.tsx`; hide Cloud extract button on transcript-less voice captures.
+- [x] Verify: add unit tests in `tests/core.test.ts` for `parseExtractionJson`
+      and `shouldRetryCloudFallback`, run `npm run typecheck && npm run lint &&
+      npm test && npm run build`, update `VERIFICATION.md`, and redeploy.
+      Note (2026-11-23): `npm run typecheck`, `npm run lint` (0 errors, 0
+      warnings), `npm test` (39/39 tests across 11 suites), and `npm run build`
+      (`index-DE0i2q4F.js` / `index-BiBwJn3_.css`) pass. Live Firebase Hosting
+      deployed to `https://my-memory-hybrid-2026.web.app` (HTTP `200`, serving
+      `index-DE0i2q4F.js` / `index-BiBwJn3_.css`).

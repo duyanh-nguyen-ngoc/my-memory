@@ -49,7 +49,7 @@ import { buildAnswer } from './lib/answer';
 import { tagBrowseTarget } from './lib/search';
 import { applyDecision, moveToTrash, purgeExpiredTrash, scanForProposals } from './lib/forget';
 import { computeTagGroups, rebuildSearchText } from './lib/tags';
-import { filterByTags } from './lib/tagOptions';
+import { filterByTags, toggleTagSelection } from './lib/tagOptions';
 import { t } from './lib/i18n';
 import Onboarding from './components/Onboarding';
 import SignInGate from './components/SignInGate';
@@ -91,6 +91,7 @@ export default function App() {
   const [cloudConsentOpen, setCloudConsentOpen] = useState(false);
   const [pendingReExtractCapture, setPendingReExtractCapture] = useState<CaptureRecord | null>(null);
   const [reExtracting, setReExtracting] = useState(false);
+  const [reExtractError, setReExtractError] = useState<string | null>(null);
   const [toast, setToast] = useState<ToastState | null>(null);
   const [busy, setBusy] = useState(false);
   const [askSeed, setAskSeed] = useState<string | undefined>(undefined);
@@ -456,6 +457,13 @@ export default function App() {
         extractErrorText(result.error),
         result.callMode,
       );
+      if (cloudExtractConsent && result.error) {
+        setToast({
+          message: t(language, 'cloudExtractFailed', {
+            msg: extractErrorText(result.error) || 'Unknown error',
+          }),
+        });
+      }
     } finally {
       setBusy(false);
     }
@@ -714,6 +722,7 @@ export default function App() {
   };
 
   const openDetail = (capture: CaptureRecord, order?: string[]) => {
+    setReExtractError(null);
     setSelectedId(capture.id);
     setDetailOrder(order && order.length ? order : [capture.id]);
   };
@@ -787,6 +796,7 @@ export default function App() {
 
   const runReExtractCloud = async (capture: CaptureRecord) => {
     setReExtracting(true);
+    setReExtractError(null);
     try {
       const result = await extractCapture(
         {
@@ -803,7 +813,12 @@ export default function App() {
         extractErrorText(result.error),
         result.callMode,
       );
-      if (result.error || !result.extraction) return;
+      if (result.error || !result.extraction) {
+        const msg = extractErrorText(result.error) || 'Cloud extraction returned no data';
+        setReExtractError(msg);
+        setToast({ message: t(language, 'cloudExtractFailed', { msg }) });
+        return;
+      }
 
       const resolvedSummary = result.extraction.summary || capture.summary;
       const resolvedEntities = result.extraction.entities;
@@ -918,6 +933,7 @@ export default function App() {
       (capture.tags || []).forEach((tag) => askTagCounts.set(tag, (askTagCounts.get(tag) || 0) + 1));
     });
   const askTags = Array.from(askTagCounts, ([tag, count]) => ({ tag, count }));
+  const untaggedCount = activeCaptures.filter((capture) => !(capture.tags || []).length).length;
 
   return (
     <div className="mx-auto flex min-h-dvh max-w-lg flex-col bg-bg md:max-w-none md:flex-row">
@@ -934,6 +950,11 @@ export default function App() {
         onToggleTechnical={toggleTechnical}
         cloudExtract={cloudExtractConsent}
         onToggleCloudExtract={getServices().ai ? handleToggleCloudExtract : undefined}
+        tags={askTags}
+        activeTags={activeTags}
+        onToggleTag={(tag) => setActiveTags(toggleTagSelection(activeTags, tag))}
+        untaggedCount={untaggedCount}
+        showUntagged={untaggedCount > 0}
       />
       <div className="flex min-w-0 flex-1 flex-col">
       <DesktopTopBar
@@ -1119,9 +1140,15 @@ export default function App() {
         <DetailSheet
           capture={selected}
           order={detailOrder}
-          onNavigate={setSelectedId}
+          onNavigate={(id) => {
+            setReExtractError(null);
+            setSelectedId(id);
+          }}
           language={language}
-          onClose={() => setSelectedId(null)}
+          onClose={() => {
+            setReExtractError(null);
+            setSelectedId(null);
+          }}
           onAskAbout={askAbout}
           onToast={(message) => setToast({ message })}
           technical={technicalDetails}
@@ -1130,6 +1157,8 @@ export default function App() {
           onReExtractCloud={handleRequestReExtractCloud}
           canCloudExtract={Boolean(getServices().ai)}
           reExtracting={reExtracting}
+          extractError={reExtractError}
+          modalPaused={cloudConsentOpen}
           trashDays={settings.trashRetentionDays}
         />
       )}

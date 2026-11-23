@@ -17,6 +17,7 @@
 | UI-005 | Memory detail sheet | tap a capture | bottom sheet < 768, right drawer 768–1023, centred window >= 1024 | touch, arrow keys >= 1024 |
 | UI-006 | HUD | in every tab, collapsible | responsive, aligned with content width | read-only |
 | UI-007 | Toast | after trashing/restoring | fixed bottom (above safe area) | undo / dismiss |
+| UI-008 | Tag rail | `SideNav`, tabs `memories` / `ask` | desktop >= 768 only (hidden with `SideNav` below `md`) | multi-select `#tag` rows with counts, All / Untagged, search, expand |
 
 ### Responsive layout (2026-11-21)
 
@@ -144,6 +145,33 @@ covers all site storage.
   filter-pill removals exit `collection` view cleanly back to `All memories`,
   and the Tags popover stays open while toggling multiple tags.
 
+### Desktop sidebar tag rail & demo walkthrough check (2026-11-23)
+
+- **UI-008 tag rail:** on `md+` the `SideNav` gains a persistent **Tags**
+  section (between the nav items and the status/account footer) listing accepted
+  `#tag`s with live capture counts, an `Untagged` row, and an `All` row — all
+  multi-select through the shared `activeTags` state, with a `Clear all`
+  affordance while a scope is active. The rail reuses `sortTagOptions` /
+  `toggleTagSelection` (`src/lib/tagOptions.ts`): count-descending order,
+  selected tags pinned, `Untagged` mutually exclusive with named tags. Long
+  lists collapse past 6 rows behind `+N more` with a search field from 12 tags.
+  It renders only for the `memories` and `ask` tabs (where the scope means
+  something) and only when tags or untagged captures exist; `Forget` / `Trash`
+  never show it. Selecting a tag from the rail while Overview is showing
+  switches `Memories` to `All memories` (the same rule as the mobile popover),
+  and the scope carries into `Ask` unchanged. The tag popover in UI-002's
+  filter strip is now mobile-only (`md:hidden`); desktop owns tag filtering in
+  the rail. Tags stay local-only and suggested tags stay proposal-only — the
+  rail never renders `suggestedTags`.
+- **4-loop demo guide verified:** the `DemoWalkthrough` progress flags were
+  exercised end to end in a headless Chromium run at 1440px (demo mode):
+  Capture (Note save), Ask (local answer), Forget (Move to trash decision) and
+  Check Trash (jump + Restore) each tick, ending in the "All 4 loops explored!"
+  state. Decisions recorded: loop progress and guide dismissal are
+  **session-only** state (no user-meta write), so the guide re-offers itself in
+  every demo session; loop 4 ticks on jumping to Trash, matching its label
+  "Check 30-day Trash", and Restore was confirmed working separately.
+
 Prototype elements that are deliberately not implemented: GPS/camera EXIF
 fields, an Ask microphone, invented confidence or neural-index badges,
 encrypted-trash wording, bulk Empty Trash, invented structured fields,
@@ -180,8 +208,10 @@ The selected tag is shared state in `App.tsx`: choosing `#tag` in UI-002 filters
 the memory list, and switching to UI-003 keeps that scope — Ask shows a
 "Scoped to #tag" banner and grounds the answer only in captures carrying that
 tag. Evidence cards in UI-003 render the cited capture's tags; tapping one
-returns to UI-002 with that tag selected. Real tag chips come from non-trashed
-captures; the demo example questions appear only in Demo mode or when no tags
+returns to UI-002 with that tag selected. On desktop the UI-008 tag rail
+selects the same shared scope from either tab. Real tag chips come from
+non-trashed captures; the demo example questions appear only in Demo mode or
+when no tags
 exist, and both chip rows collapse after a question so the answer stays above
 the fold.
 

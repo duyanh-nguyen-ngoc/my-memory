@@ -55,12 +55,14 @@ interface Props {
   onReExtractCloud?: (capture: CaptureRecord) => Promise<void> | void;
   canCloudExtract?: boolean;
   reExtracting?: boolean;
+  extractError?: string | null;
+  modalPaused?: boolean;
   onToast?: (message: string) => void;
   technical?: boolean;
   trashDays?: number;
 }
 
-interface ContentProps extends Omit<Props, 'order' | 'onNavigate' | 'onClose' | 'onToast'> {
+interface ContentProps extends Omit<Props, 'order' | 'onNavigate' | 'onClose' | 'onToast' | 'modalPaused'> {
   setLightboxOpen: (open: boolean) => void;
   confirmTrash: boolean;
   setConfirmTrash: (open: boolean) => void;
@@ -75,6 +77,7 @@ function DetailContent({
   onReExtractCloud,
   canCloudExtract = false,
   reExtracting = false,
+  extractError = null,
   trashDays = 30,
   setLightboxOpen,
   confirmTrash,
@@ -153,15 +156,26 @@ function DetailContent({
         {canCloudExtract &&
           onReExtractCloud &&
           capture.inferenceSource !== 'IN_CLOUD' &&
-          (capture.type === 'photo' ? Boolean(capture.originalRef) : Boolean(capture.derivedText || capture.summary)) && (
-            <button
-              type="button"
-              disabled={reExtracting}
-              onClick={() => void onReExtractCloud(capture)}
-              className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full border border-gold/40 bg-gold-soft px-4 text-[12px] font-bold text-gold hover:bg-gold-soft/80 disabled:opacity-50"
-            >
-              <Cloud size={14} /> {reExtracting ? t(language, 'extractingWithCloud') : t(language, 'extractWithCloud')}
-            </button>
+          (capture.type === 'photo'
+            ? Boolean(capture.originalRef)
+            : capture.type === 'voice'
+              ? Boolean(capture.derivedText)
+              : Boolean(capture.derivedText || capture.summary)) && (
+            <div className="space-y-1.5">
+              <button
+                type="button"
+                disabled={reExtracting}
+                onClick={() => void onReExtractCloud(capture)}
+                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full border border-gold/40 bg-gold-soft px-4 text-[12px] font-bold text-gold hover:bg-gold-soft/80 disabled:opacity-50"
+              >
+                <Cloud size={14} /> {reExtracting ? t(language, 'extractingWithCloud') : t(language, 'extractWithCloud')}
+              </button>
+              {extractError && (
+                <p role="alert" className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-[11.5px] font-medium text-danger">
+                  {extractError}
+                </p>
+              )}
+            </div>
           )}
 
         <div className="rounded-2xl border border-line bg-canvas p-4">
@@ -320,6 +334,8 @@ export default function DetailSheet({
   onReExtractCloud,
   canCloudExtract = false,
   reExtracting = false,
+  extractError = null,
+  modalPaused = false,
   onToast,
   technical = false,
   trashDays = 30,
@@ -329,7 +345,7 @@ export default function DetailSheet({
   const sheetRef = useRef<HTMLDivElement>(null);
   const lightboxRef = useRef<HTMLDivElement>(null);
 
-  useDialog(sheetRef, true, onClose, {
+  useDialog(sheetRef, !modalPaused, onClose, {
     focusRootRef: lightboxOpen ? lightboxRef : sheetRef,
     focusKey: lightboxOpen ? 'lightbox' : 'sheet',
     onEscape: () => {
@@ -342,14 +358,17 @@ export default function DetailSheet({
   useEffect(() => {
     setLightboxOpen(false);
     setConfirmTrash(false);
-    sheetRef.current?.focus();
   }, [capture.id]);
+
+  useEffect(() => {
+    if (!modalPaused) sheetRef.current?.focus();
+  }, [capture.id, modalPaused]);
 
   const index = order.indexOf(capture.id);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
-      if (lightboxOpen || confirmTrash || !onNavigate || order.length < 2) return;
+      if (modalPaused || lightboxOpen || confirmTrash || !onNavigate || order.length < 2) return;
       const target = event.target as HTMLElement | null;
       if (target?.closest('input, textarea, audio, [contenteditable="true"], [data-trash-confirm]')) return;
       if (window.getSelection()?.toString()) return;
@@ -361,7 +380,7 @@ export default function DetailSheet({
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [capture.id, confirmTrash, lightboxOpen, onNavigate, order]);
+  }, [capture.id, confirmTrash, lightboxOpen, modalPaused, onNavigate, order]);
 
   const copyDetails = () => {
     void navigator.clipboard
@@ -435,6 +454,7 @@ export default function DetailSheet({
             onReExtractCloud={onReExtractCloud}
             canCloudExtract={canCloudExtract}
             reExtracting={reExtracting}
+            extractError={extractError}
             trashDays={trashDays}
             setLightboxOpen={setLightboxOpen}
             confirmTrash={confirmTrash}

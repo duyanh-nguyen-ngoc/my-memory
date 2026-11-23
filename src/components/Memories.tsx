@@ -186,6 +186,15 @@ export default function Memories({
   const wide = useMediaQuery('(min-width: 80rem)');
   const UNTAGGED = UNTAGGED_VALUE;
 
+  // The desktop tag rail (SideNav) and Ask evidence cards change activeTags
+  // without going through toggleTag(); keep the list view and paging in sync
+  // so an externally selected tag always shows its captures.
+  useEffect(() => {
+    if (activeTags.length > 0 && view === 'overview') setView('all');
+    else if (activeTags.length === 0 && view === 'collection') setView('all');
+    setPage(0);
+  }, [activeTags, view]);
+
   const stopTracks = () => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
     streamRef.current = null;
@@ -706,7 +715,9 @@ export default function Memories({
               </div>
             )}
           </div>
-          <div ref={tagsRef} className="relative">
+          {/* Desktop owns tag filtering in the SideNav tag rail; the popover
+              stays the mobile path below md. */}
+          <div ref={tagsRef} className="relative md:hidden">
             <button
               type="button"
               onClick={() => { setTagsOpen(!tagsOpen); setDatesOpen(false); setTypesOpen(false); }}

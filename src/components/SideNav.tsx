@@ -3,8 +3,10 @@ import type { AuthSession, Language, Tab } from '../types';
 import { t } from '../lib/i18n';
 import { formatBytes, useStorageEstimate } from '../lib/storage';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
+import type { TagOption } from '../lib/tagOptions';
 import { NAV_ITEMS } from './BottomNav';
 import AccountMenu from './AccountMenu';
+import TagRail from './TagRail';
 
 interface Props {
   active: Tab;
@@ -19,6 +21,11 @@ interface Props {
   onToggleTechnical?: () => void;
   cloudExtract?: boolean;
   onToggleCloudExtract?: () => void;
+  tags?: TagOption[];
+  activeTags?: string[];
+  onToggleTag?: (tag: string | null) => void;
+  untaggedCount?: number;
+  showUntagged?: boolean;
 }
 
 export default function SideNav({
@@ -34,6 +41,11 @@ export default function SideNav({
   onToggleTechnical,
   cloudExtract = false,
   onToggleCloudExtract,
+  tags = [],
+  activeTags = [],
+  onToggleTag,
+  untaggedCount = 0,
+  showUntagged = false,
 }: Props) {
   const online = useOnlineStatus();
   const storageUsage = useStorageEstimate();
@@ -80,6 +92,21 @@ export default function SideNav({
           </button>
         );
       })}
+
+      {/* Tag rail: desktop-only, and only where the shared activeTags scope
+          means something (Memories filters, Ask scopes answers). */}
+      {onToggleTag && (active === 'memories' || active === 'ask') && (tags.length > 0 || showUntagged) && (
+        <div className="mt-4 flex min-h-0 flex-1 flex-col">
+          <TagRail
+            language={language}
+            tags={tags}
+            activeTags={activeTags}
+            onToggleTag={onToggleTag}
+            showUntagged={showUntagged}
+            untaggedCount={untaggedCount}
+          />
+        </div>
+      )}
 
       <div className="mt-auto space-y-2 pt-4">
         <div className="rounded-xl border border-line bg-bg px-3 py-2">

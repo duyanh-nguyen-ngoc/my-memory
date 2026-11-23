@@ -1,7 +1,7 @@
 # Verification
 
-- Owner: Duy · Last verified: 2026-11-22
-- Check commands: `npm run typecheck`, `npm run lint`, `npm test` (`38` tests across `11` suites in `tests/core.test.ts`), `npm run build`
+- Owner: Duy · Last verified: 2026-11-23
+- Check commands: `npm run typecheck`, `npm run lint`, `npm test` (`39` tests across `11` suites in `tests/core.test.ts`), `npm run build`
 - Live device / Console caveats: Automated unit and corpus tests verify local search, fail-closed claim verification, offline synthesis refusal, sensitive-entity detection, F1/F2/F4 forgetting + trash purge, auto-tagging, JPEG EXIF parsing, and editable embedding groups (reconcile/split/rename/move/remove). Physical Chrome 139+ Nano 4 hardware behavior, mobile gallery import, and Firebase Console configuration remain manual external checks.
 
 | Requirement | Component | Entity / Flow | Surface | Verified by |
@@ -25,6 +25,8 @@
 | UI/UX improvement pass & Stage Two UX (2026-11-22) | CMP-001…007 | UI-001…007 | all screens | Verified (unit/build): `runLocalSelfCheck` and `LOCAL_LOOKUP` call-mode propagation pass in `tests/core.test.ts`; `npm run typecheck`, `npm run lint` (0 errors), `npm test` (36/36 tests across 11 suites), and `npm run build` (`index-BZiPyeZ7.js`) pass. UNVERIFIED visually: no live browser available for the 375px–1440px visual, popover, and Demo walkthrough check. |
 | Firestore metadata sync & per-device Cloud AI extraction consent (2026-11-22) | CMP-002, CMP-006 | ENT-001 / `cloudExtractConsent` | UI-002, UI-005, AccountMenu | Verified (unit/rules/build): `mergeRemoteMetadata` and `shouldUseCloudExtract` pass in `tests/core.test.ts`; `firestore.rules` compiled and released to Cloud Firestore; live Chrome/Android Cloud AI extraction requires manual device run. |
 | Multi-tag selection & Clear-all fix (2026-11-22) | CMP-001, CMP-003 | ENT-001 / `activeTags` | UI-002, UI-003 | Verified (unit/build): multi-tag `sortTagOptions` pinning, `toggleTagSelection`, and `filterByTags` (OR match + Untagged + Clear all) pass in `tests/core.test.ts` (`38/38` tests); live browser check of collection-view Clear-all transition remains a manual pass. |
+| Cloud AI extraction fixes (2026-11-23) | CMP-002 | ENT-001 / FLOW-001 | UI-005, CloudExtractDialog | Verified (unit/build): `parseExtractionJson` (fenced JSON) and `shouldRetryCloudFallback` (404/model fallback without retrying 403/offline) pass (`39/39` tests); live Hosting test with real photo/note pending. |
+| Desktop sidebar tag rail & demo walkthrough (2026-11-23) | CMP-001, CMP-003 | ENT-001 / `activeTags` | UI-002, UI-003, UI-008, DemoWalkthrough | Verified (headless browser + build): Playwright Chromium at 1440px ran demo mode end to end — the rail lists `#tag`/Untagged with live counts, selecting a tag filters Memories (view syncs out of Overview), the scope carries into Ask ("Scoped to" banner) and rail `Clear all` removes it, the mobile tag popover is hidden at `md+`, and all four demo-guide loops tick to "All 4 loops explored!" (Note capture, local Ask, Forget decision, jump + Restore in Trash) with no uncaught page errors. `npm run typecheck && npm run lint && npm test && npm run build` pass (`39/39` tests). Narrow viewports (375/768px) for the rail were not exercised. |
 
 ## Input coverage
 

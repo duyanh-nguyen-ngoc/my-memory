@@ -8,6 +8,8 @@ import {
   hasSensitiveEntities,
   isSensitiveEntity,
   isTransientAiError,
+  parseExtractionJson,
+  shouldRetryCloudFallback,
   shouldUseCloudExtract,
   withTimeout,
 } from '../src/lib/ai';
@@ -775,5 +777,16 @@ describe('local self-check and call-mode provenance', () => {
     assert.equal(shouldUseCloudExtract(false, true), false);
     assert.equal(shouldUseCloudExtract(true, false), false);
     assert.equal(shouldUseCloudExtract(true, true), true);
+  });
+
+  it('parses fenced extraction JSON and retries fallback on 404 model errors only', () => {
+    const parsed = parseExtractionJson('```json\n{"summary":"Receipt","entities":["100K"],"expiryDate":null}\n```');
+    assert.equal(parsed.summary, 'Receipt');
+    assert.deepEqual(parsed.entities, ['100K']);
+    assert.equal(parsed.expiryDate, null);
+
+    assert.equal(shouldRetryCloudFallback(new Error('404 models/gemini-3.8-flash is not found')), true);
+    assert.equal(shouldRetryCloudFallback(new Error('403 App Check token missing')), false);
+    assert.equal(shouldRetryCloudFallback(new Error('Failed to fetch')), false);
   });
 });
