@@ -65,7 +65,6 @@ import Trash from './components/Trash';
 import DetailSheet from './components/DetailSheet';
 import Hud from './components/Hud';
 import Toast from './components/Toast';
-import DemoWalkthrough, { type DemoLoopProgress } from './components/DemoWalkthrough';
 import CloudExtractDialog from './components/CloudExtractDialog';
 
 interface ToastState {
@@ -103,6 +102,7 @@ export default function App() {
   const [dismissedTagGroups, setDismissedTagGroups] = useState<string[]>([]);
   const [renamedTagGroups, setRenamedTagGroups] = useState<Record<string, string>>({});
   const [tagGroups, setTagGroups] = useState<TagGroupProposal[]>([]);
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [activeTags, setActiveTags] = useState<string[]>([]);
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [dateFilter, setDateFilter] = useState<DateFilter>('all');
@@ -110,13 +110,6 @@ export default function App() {
   const activeUidRef = useRef<string | undefined>(undefined);
   const [trashReturnTab, setTrashReturnTab] = useState<Tab>('forget');
   const [firebaseError, setFirebaseError] = useState<string | null>(null);
-  const [demoProgress, setDemoProgress] = useState<DemoLoopProgress>({
-    captured: false,
-    asked: false,
-    reviewed: false,
-    trashed: false,
-  });
-  const [demoGuideHidden, setDemoGuideHidden] = useState(false);
   const booted = useRef(false);
   const storageUsage = useStorageEstimate();
 
@@ -351,11 +344,10 @@ export default function App() {
     setInspectedId(null);
     setDetailOrder([]);
     setToast(null);
+    setSuggestionsOpen(false);
     setTypeFilter('all');
     setDateFilter('all');
     setGroupByTag(false);
-    setDemoProgress({ captured: false, asked: false, reviewed: false, trashed: false });
-    setDemoGuideHidden(false);
     await loadWorkspaceForSession(nextSession);
   };
 
@@ -367,6 +359,7 @@ export default function App() {
     setProposals([]);
     setHudEvents([]);
     setTagGroups([]);
+    setSuggestionsOpen(false);
     setDismissedTagGroups([]);
     setRenamedTagGroups({});
     setRecentQuestions([]);
@@ -459,7 +452,6 @@ export default function App() {
       }
       await syncTagSuggestions(allCaptures, dismissedTagGroups);
       void syncCaptureMetadata([capture], syncUid);
-      setDemoProgress((prev) => ({ ...prev, captured: true }));
       log(
         t(language, 'capturedOnDevice'),
         result.source,
@@ -512,7 +504,6 @@ export default function App() {
       );
       setCaptures((prev) => prev.map((c) => result.sources.find((s) => s.id === c.id) || c));
     }
-    setDemoProgress((prev) => ({ ...prev, asked: true }));
     log(
       t(language, 'answered'),
       result.inferenceSource,
@@ -549,7 +540,6 @@ export default function App() {
       void syncCaptureMetadata([updatedCapture], syncUid);
       await syncTagSuggestions(nextCaptures, dismissedTagGroups);
     }
-    setDemoProgress((prev) => ({ ...prev, reviewed: true }));
     setToast({
       message:
         decision === 'approve'
@@ -652,7 +642,6 @@ export default function App() {
     }
     void syncCaptureMetadata([restored], syncUid);
     await syncTagSuggestions(nextCaptures, dismissedTagGroups);
-    setDemoProgress((prev) => ({ ...prev, trashed: true }));
     setToast({ message: t(language, 'restored') });
   };
 
@@ -731,6 +720,14 @@ export default function App() {
     setTab('memories');
   };
 
+  const refreshTagGroups = () => {
+    void syncTagSuggestions(captures, dismissedTagGroups);
+  };
+  const reviewTagGroups = () => {
+    setTab('memories');
+    setSuggestionsOpen(true);
+  };
+
   const openDetail = (capture: CaptureRecord, order?: string[]) => {
     setReExtractError(null);
     setSelectedId(capture.id);
@@ -755,16 +752,8 @@ export default function App() {
       setAskSeed(undefined);
       setAskCaptureId(undefined);
     }
+    if (nextTab === 'trash' && tab !== 'trash') setTrashReturnTab(tab);
     setTab(nextTab);
-  };
-
-  // Shared by the mobile guide card and the desktop sidebar checklist.
-  const handleDemoJump = (nextTab: Tab) => {
-    if (nextTab === 'trash') {
-      setTrashReturnTab(tab === 'trash' ? trashReturnTab : tab);
-      setDemoProgress((prev) => ({ ...prev, trashed: true }));
-    }
-    handleTabChange(nextTab);
   };
 
   const handleTopSearch = (query: string) => {
@@ -942,6 +931,7 @@ export default function App() {
   }
 
   const pendingCount = proposals.filter((p) => !p.decided).length;
+  const trashCount = captures.filter((capture) => capture.retentionState === 'trashed').length;
   const activeCaptures = captures.filter((capture) => capture.retentionState !== 'trashed');
   const selected = activeCaptures.find((capture) => capture.id === selectedId) || null;
   const inspected = activeCaptures.find((capture) => capture.id === inspectedId) || null;
@@ -962,6 +952,7 @@ export default function App() {
         language={language}
         reviewCount={pendingCount}
         memoriesCount={captures.filter((capture) => capture.retentionState !== 'trashed').length}
+        trashCount={trashCount}
         session={session}
         onSignOut={handleSignOut}
         onDeleteAccount={handleDeleteAccount}
@@ -974,6 +965,9 @@ export default function App() {
         onToggleTag={(tag) => setActiveTags(toggleTagSelection(activeTags, tag))}
         untaggedCount={untaggedCount}
         showUntagged={untaggedCount > 0}
+        suggestionCount={tagGroups.length}
+        onReviewSuggestions={reviewTagGroups}
+        onRefreshSuggestions={refreshTagGroups}
         typeFilter={typeFilter}
         onTypeFilterChange={setTypeFilter}
         dateFilter={dateFilter}
@@ -981,10 +975,6 @@ export default function App() {
         groupByTag={groupByTag}
         onGroupByTagChange={setGroupByTag}
         typeCounts={countByType(activeCaptures)}
-        demoMode={session.mode === 'demo'}
-        demoProgress={demoProgress}
-        onDemoJump={handleDemoJump}
-        onDemoHide={() => setDemoGuideHidden(true)}
       />
       <div className="flex min-w-0 flex-1 flex-col">
       <DesktopTopBar
@@ -1045,16 +1035,6 @@ export default function App() {
             </button>
           </div>
         )}
-        {session.mode === 'demo' && !demoGuideHidden && (
-          <div className="md:hidden">
-            <DemoWalkthrough
-              language={language}
-              progress={demoProgress}
-              onJump={handleDemoJump}
-              onDismiss={() => setDemoGuideHidden(true)}
-            />
-          </div>
-        )}
         {tab === 'memories' && (
           <Memories
             captures={captures}
@@ -1072,15 +1052,10 @@ export default function App() {
             onAcceptTagGroup={handleAcceptTagGroup}
             onDismissTagGroup={handleDismissTagGroup}
             onRenameTagGroup={handleRenameTagGroup}
-            onRefreshTagGroups={() => {
-              void syncTagSuggestions(captures, dismissedTagGroups);
-            }}
+            onRefreshTagGroups={refreshTagGroups}
+            suggestionsOpen={suggestionsOpen}
+            onSuggestionsOpenChange={setSuggestionsOpen}
             onManualTrash={handleManualTrash}
-            onOpenTrash={() => {
-              setTrashReturnTab('memories');
-              setDemoProgress((prev) => ({ ...prev, trashed: true }));
-              setTab('trash');
-            }}
             trashDays={settings.trashRetentionDays}
             activeTags={activeTags}
             onActiveTagsChange={setActiveTags}
@@ -1134,7 +1109,6 @@ export default function App() {
             onOpenDetail={(capture) => openDetail(capture)}
             onOpenTrash={() => {
               setTrashReturnTab('forget');
-              setDemoProgress((prev) => ({ ...prev, trashed: true }));
               setTab('trash');
             }}
             onRestore={handleRestore}
@@ -1165,7 +1139,7 @@ export default function App() {
         )}
       </main>
 
-      <BottomNav active={tab} onChange={handleTabChange} language={language} reviewCount={pendingCount} />
+      <BottomNav active={tab} onChange={handleTabChange} language={language} reviewCount={pendingCount} trashCount={trashCount} />
       </div>
 
       {selected && (

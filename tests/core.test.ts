@@ -779,13 +779,15 @@ describe('local self-check and call-mode provenance', () => {
     assert.equal(shouldUseCloudExtract(true, true), true);
   });
 
-  it('parses fenced extraction JSON and retries fallback on 404 model errors only', () => {
+  it('parses fenced extraction JSON and retries fallback on 404 model errors and timeouts only', () => {
     const parsed = parseExtractionJson('```json\n{"summary":"Receipt","entities":["100K"],"expiryDate":null}\n```');
     assert.equal(parsed.summary, 'Receipt');
     assert.deepEqual(parsed.entities, ['100K']);
     assert.equal(parsed.expiryDate, null);
 
     assert.equal(shouldRetryCloudFallback(new Error('404 models/gemini-3.8-flash is not found')), true);
+    // A timed-out primary model must hand over to the faster fallback model.
+    assert.equal(shouldRetryCloudFallback(new Error('Cloud extraction timed out after 30000 ms')), true);
     assert.equal(shouldRetryCloudFallback(new Error('403 App Check token missing')), false);
     assert.equal(shouldRetryCloudFallback(new Error('Failed to fetch')), false);
   });

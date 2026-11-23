@@ -13,6 +13,10 @@ of Idea) are in scope; submission text, video and disclosure are not.
 
 ## Design decisions (defaults — change before implementation if needed)
 
+- **Deploy-then-commit workflow (owner 2026-11-23):** a Firebase Hosting deploy
+  is for testing first; commit only if the owner confirms the deployed build is
+  good. After a test deploy, leave the source changes uncommitted unless asked.
+
 - **Implementation order (default):** Groups: editable embedding groups (the
   only remaining feature group; Import, Tags, Auth modes, Manual delete, P1 and
   P2 code are complete). Console/live-verification items run in parallel when
@@ -1577,3 +1581,335 @@ or forgetting behaviour changes.
       serves `index-BXj6VbWT.js` / `index-BuvJ-FKc.css`, matching the local
       build. Includes the sidebar filters, demo checklist and compacted main
       actions strip.
+
+## Remove the 4-core-loops demo guide (2026-11-23)
+
+Scope: owner review — the "Try the 4 core loops" checklist (Capture / Ask /
+Forget / Trash) should be removed entirely, including the desktop sidebar
+checklist, the mobile card, its progress state and its i18n strings. No data,
+privacy, inference, filtering or navigation behaviour changes otherwise. Demo
+mode itself and all four loops remain fully usable; only the guide UI goes.
+
+- [x] Delete `src/components/DemoChecklist.tsx` and `DemoWalkthrough.tsx`; remove
+      their imports and render sites from `SideNav.tsx` / `App.tsx`.
+- [x] Remove `demoProgress` / `demoGuideHidden` / `handleDemoJump` and every
+      progress write from `App.tsx` handlers (capture, ask, forget decision,
+      trash jump/restore, auth reset); keep `trashReturnTab` behaviour.
+- [x] Remove the demo guide props from `SideNav`; drop `demo*` keys from
+      `src/lib/i18n.ts` EN/VI.
+- [x] Docs: new dated correction in `DESIGN.md` (UI-008 row + subsections) and
+      `VERIFICATION.md`; record the change in this plan section.
+- [x] Verify: `npm run typecheck && npm run lint && npm test && npm run build`
+      plus a headless Chromium pass at 1440px and 375px checking the guide is
+      gone and filters/four loops still work.
+
+      Note (2026-11-23): all items removed and verified — typecheck, lint,
+      39/39 tests and production build pass (`index-C1ZBH-HB.js`); fresh
+      headless Chromium run passed 18/18 checks at 1440px and 375px: no guide
+      text/section anywhere, TAGS + FILTERS rails still present and working,
+      and capture / local Ask / Forget decision / Trash restore all still work.
+      Guide-specific verification rows in `VERIFICATION.md` are marked
+      historical with a dated correction. Not committed in this pass; deploy
+      tracked below.
+
+## Quiet, friendly UX polish (2026-11-23)
+
+Scope: owner decision — keep hybrid AI details out of the normal UI (they can
+break the design); make the app feel simple and easy to use. No dashboards or
+tours. Provenance stays one small chip with a one-line tap explanation; a hint
+appears only when an action is needed; technical details stay behind the
+existing toggle. Web only, no data/privacy/inference behaviour changes.
+
+- [x] `Hud.tsx` `SourceBadge`: keep the existing small chip, add a tap/click
+      popover with one plain-language line explaining where the answer ran;
+      no model IDs/latency unless `technical` is on. Label still derived from
+      the SDK `inferenceSource` (INV-5).
+- [x] Add a single dismissible inline hint only when the user can act: Nano
+      unavailable (answers still work) or Cloud AI off when a cloud path is
+      needed. Reuse existing i18n keys where possible; EN/VI otherwise.
+- [x] Onboarding: keep the one-line hybrid/privacy copy and live Nano status;
+      adjust wording only if needed, no new panels.
+- [x] Docs: `DESIGN.md` / `VERIFICATION.md` note; plan task done.
+- [x] Verify: `npm run typecheck && npm run lint && npm test && npm run build`
+      plus headless Chromium at 1440px/375px (chip popover works, hint appears
+      only in its state, no new chrome in the normal flow), deploy for testing
+      (no commit per workflow).
+
+      Note (2026-11-23): onboarding copy already correct — no change. Badge is
+      a button with a one-line explanation on tap (3 new EN/VI keys); Nano
+      notice and Cloud AI prompt slimmed to dismissible inline hints. Verified
+      typecheck/lint/39 tests, build and 9/9 headless checks; no page errors.
+      Owner asked to deploy and commit after finishing — both recorded below.
+
+## Empty filter-strip shell in Overview (2026-11-23)
+
+Scope: owner screenshot shows an empty white rounded pill under the Overview
+greeting card. After type/date/tag/group-by-tag, Trash and cloud status moved
+out, the sticky strip (`Memories.tsx`) still renders on desktop with no visible
+children (only the suggested-tags pill/refresh conditionally). Fix: hide the
+whole strip at `md+`; move the suggested-tags review pill and refresh action
+into the desktop `SideNav` TAGS section. Mobile strip unchanged.
+
+- [x] `Memories.tsx`: add `md:hidden` to the sticky filter strip container and
+      keep the suggested-tags pill + refresh inside it for mobile only.
+- [x] `TagRail.tsx` / `SideNav.tsx`: accept optional suggested-tag count and
+      review/refresh handlers; render a compact "N suggested · Review" row and
+      refresh icon under the TAGS header on desktop.
+- [x] `App.tsx`: pass `tagGroups.length`, `onReviewTagGroups` (open review
+      sheet) and `onRefreshTagGroups` through `SideNav`.
+- [x] Docs: `DESIGN.md` / `VERIFICATION.md` note; plan task done.
+- [x] Verify: `npm run typecheck && npm run lint && npm test && npm run build`
+      plus headless Chromium at 1440px/375px (no empty strip in Overview,
+      suggestions reachable from the sidebar, mobile strip intact), deploy for
+      testing (no commit per workflow).
+
+      Note (2026-11-23): desktop strip is hidden entirely; review sheet state
+      lifted to `App` so both the sidebar pill and the mobile strip open the
+      same sheet. Verified typecheck/lint/39 tests, build and 8/8 headless
+      checks: no sticky strip/empty pill at 1440px, sidebar suggestion pill +
+      refresh work and open the sheet, mobile strip intact. Deploy below.
+
+## Compact cloud-extract status (2026-11-23)
+
+Scope: owner review — the "Cloud extract enabled (this device only)" pill sits
+in the main column and takes space. Target: show it compactly in the desktop
+`SideNav` status card next to the online pill, and as a small icon-only badge
+beside the mobile status pill; remove the main-column banner. No change to
+consent, extraction or provenance behaviour.
+
+- [x] `Memories.tsx`: remove the main-column `cloudExtractActiveBadge` banner;
+      on mobile show a compact cloud indicator next to the existing online pill.
+- [x] `SideNav.tsx`: show a compact "Cloud extract: On (this device)" line with
+      a cloud icon in the status card when `cloudExtract` is true (desktop).
+- [x] `i18n.ts`: reuse existing `cloudExtractOn` / aria keys; add EN/VI only if
+      a short label is missing.
+- [x] Docs: `DESIGN.md` + `VERIFICATION.md` note; plan task done.
+- [x] Verify: `npm run typecheck && npm run lint && npm test && npm run build`
+      plus headless Chromium at 1440px/375px (status visible in sidebar/mobile
+      badge, no banner in main, toggle still works), deploy for testing (no
+      commit per workflow).
+
+      Note (2026-11-23): main banner removed; desktop uses a "Cloud AI: On"
+      line in the SideNav status card and mobile a small cloud icon badge with
+      the full label as aria-label/title (new `cloudExtractOnShort` EN/VI key).
+      Verified typecheck/lint/39 tests, build and 8/8 headless browser checks
+      after granting consent; no page errors. Deploy tracked below.
+
+## Service worker cache-first staleness (2026-11-23)
+
+Scope: owner reports the Trash placeholder is still visible in Overview after
+it was removed and deployed. The code and fresh-browser checks show no such
+control; `public/sw.js` uses cache-first for same-origin assets with a constant
+`CACHE_NAME = 'my-memory-v1'`, so installed clients keep serving the old JS/CSS
+after deploys. Fix: network-first with cache fallback for assets (offline still
+works), plus a cache-name bump to evict the old cache. No data/inference change.
+
+- [x] `public/sw.js`: bump `CACHE_NAME` to `my-memory-v2`; make same-origin
+      non-navigation fetches network-first (update cache on success, fall back
+      to cache when offline) while keeping the navigation network-first +
+      offline shell behaviour.
+- [x] Verify: `npm run typecheck && npm run lint && npm test && npm run build`;
+      headless browser with the SW installed and controlling the page: reload
+      loads the new hashed assets, no trash control in Overview, no SW errors;
+      confirm offline fallback still resolves from cache.
+- [x] Docs: `DESIGN.md` / `VERIFICATION.md` note + plan task; deploy for
+      testing (no commit per workflow).
+
+      Note (2026-11-23): SW cache name v1 → v2 (activate deletes the old
+      cache) and assets switched from cache-first to network-first with cache
+      fallback; offline shell unchanged. Verified typecheck/lint/39 tests,
+      production build and 8/8 headless checks against `npm run preview`:
+      stale cached asset ignored while online, v2 cache active, page controlled,
+      new hashed JS loaded, no trash in Overview, offline reload renders.
+      Installed clients may need one extra reload for the new SW to claim the
+      page. Deploy tracked below.
+
+## Trash as a navigation item (2026-11-23)
+
+Scope: owner review — the Trash count icon sits at the top of the Overview
+filter strip, which looks wrong. Decision: make Trash a first-class nav item
+in both `SideNav` and `BottomNav` with the trashed count, and remove the trash
+button from the `Memories` filter strip. Back from Trash still returns to the
+tab the user came from. No data/privacy/forgetting behaviour changes.
+
+- [x] Add `trash` to `NAV_ITEMS` (`BottomNav`) with icon + EN/VI label; pass a
+      `trashCount` from `App` to both navs; remove the old "Forget is active
+      while trash is open" special case in `SideNav`.
+- [x] `App`: set `trashReturnTab` centrally in `handleTabChange` when entering
+      Trash; drop the now-unused `onOpenTrash` prop from `Memories` and its
+      trash-button wiring.
+- [x] `Memories`: remove the trash count button from the sticky filter strip
+      and the unused `onOpenTrash` prop / `trashedCount` derivation.
+- [x] Docs: `DESIGN.md` (UI-004/UI-002/UI-008 note) + `VERIFICATION.md`.
+- [x] Verify: `npm run typecheck && npm run lint && npm test && npm run build`
+      plus a headless-Chromium pass at 1440px and 375px (Trash reachable from
+      nav with count, Back returns to the origin tab, no trash icon in the
+      Overview strip), then deploy for testing (no commit per workflow).
+
+      Note (2026-11-23): Trash is the fourth item in SideNav/BottomNav with a
+      count badge, removed from the top filter strip; `handleTabChange`
+      records the origin tab so Back returns there. Verified typecheck, lint,
+      39/39 tests, build and 13/13 headless browser checks at 1440px/375px
+      (badge appears after a Forget decision, Back returns to Forget or
+      Memories, no trash control in Overview). Not committed, per owner
+      workflow; deploy recorded below.
+
+## Cloud extract still unusable (2026-11-23)
+
+Scope: owner reports "still cant use cloud extract" after testing the deployed
+build. Diagnose the actual failure (consent flow, App Check / AI Logic setup,
+SDK call, error surfacing) and fix any code-side cause. Per the owner's
+deploy-then-commit workflow: verify and deploy for testing; do **not** commit
+until the owner confirms the fix works.
+
+- [x] Read the cloud path: `src/lib/firebase.ts` init (AI + App Check),
+      `shouldUseCloudExtract` / `parseExtractionJson` / fallback retry in
+      `src/lib/ai.ts`, `CloudExtractDialog`, `DetailSheet` button conditions and
+      `App` consent/error handlers; check which `VITE_*` keys are configured
+      (never print values).
+- [x] Reproduce in a browser (demo mode, a seeded photo capture): grant consent,
+      run "Extract with Cloud AI", capture the visible error plus console and
+      failed network requests. Test both local dev and the live URL.
+- [ ] Fix any code-side cause; if the cause is Firebase Console provisioning
+      (AI Logic Get started / App Check key / model access), document exact
+      steps and mark that part UNVERIFIED here rather than guessing.
+- [ ] Verify: `npm run typecheck && npm run lint && npm test && npm run build`,
+      browser re-test, update `VERIFICATION.md`, deploy for testing.
+
+      Diagnosis (2026-11-23, `Claimed` until confirmed in the owner's Chrome):
+      - Model IDs are valid: Firebase docs list `gemini-3.8-flash` and
+        `gemini-3.5-flash-lite` as stable Gemini Developer API models
+        (<https://firebase.google.com/docs/ai-logic/models?api=dev>).
+      - Project APIs are enabled (`gcloud services list --enabled` shows both
+        `generativelanguage.googleapis.com` and `firebasevertexai.googleapis.com`).
+      - The Firebase web API key is restricted to Firebase services and
+        **does** allow `firebasevertexai.googleapis.com`, so the key is not the
+        blocker. (A direct curl to `generativelanguage.googleapis.com` gets 403
+        because that service is intentionally not in the key's allowlist;
+        Firebase AI Logic does not use that endpoint.)
+      - Headless Chromium on the live URL shows App Check failing at the
+        reCAPTCHA Enterprise token exchange: `403 ...exchangeRecaptchaEnterpriseToken`,
+        `requestStorageAccess: Permission denied`, then
+        `[@firebase/app-check] 403 error ... (appCheck/initial-throttle)` for 1 day.
+        The app therefore cannot obtain the limited-use App Check token that
+        `getAI(..., useLimitedUseAppCheckTokens: true)` requires, so the
+        cloud request stalls until the 25 s `withTimeout` fires — matching the
+        owner's "Cloud extraction timed out after 25000 ms".
+      - The two P0 console tasks are still unchecked in this plan: "enable AI
+        Logic → Get started with the Gemini Developer API" and "register the
+        reCAPTCHA Enterprise key for the Web app under App Check, then enable
+        enforcement". Enabling APIs alone is not enough (AGENTS.md Firebase
+        setup). These are Console-only steps and are **UNVERIFIED** here.
+      - Owner steps to confirm: Firebase Console → AI Services → AI Logic →
+        Get started (Gemini Developer API, provisions the service account and
+        key allowlist); App Check → Apps → Web app → register the **reCAPTCHA
+        Enterprise (score-based)** site key from `VITE_RECAPTCHA_SITE_KEY` for
+        the `my-memory-hybrid-2026.web.app` domain; App Check → enforce for
+        Firebase AI Logic; clear any App Check throttle (wait or reset in
+        Console) and retry. If it still times out, DevTools → Network → filter
+        `firebasevertexai` and report the request status/error body.
+
+      Update (2026-11-23): the owner reports App Check request metrics of
+      100% verified (14/14, zero invalid/unknown/outdated) in Desktop Chrome on
+      the live site, so App Check is working there — the headless 403 was an
+      automation artefact, not the owner's failure. The likely cause is simply
+      a slow primary model call exceeding the 25 s deadline. Code fix applied:
+      primary timeout 25 s → 30 s, timeout now triggers one retry with the
+      faster `gemini-3.5-flash-lite` (20 s deadline), with the model id logged
+      on failure; unit test added (`shouldRetryCloudFallback` for timeout).
+      Verified typecheck/lint/39 tests/build (`index-K99-fZMD.js`). Pending:
+      owner retest on the deployed build; Console steps above stay as fallback
+      only if the retry still fails.
+
+      Server logs check (2026-11-23): `run.googleapis.com` and
+      `cloudfunctions.googleapis.com` are **disabled** for this project, so
+      there are no Cloud Run services or Functions and no server-side logs.
+      `gcloud logging read` for the last two days shows no ERROR entries at
+      all (only two IAM `SetIamPolicy` audit notices). This is expected: cloud
+      extraction is a direct browser → `firebasevertexai.googleapis.com` call;
+      its timeout is enforced client-side by `withTimeout`, so the only useful
+      evidence is DevTools Network/Console (or Firebase Console AI Logic
+      usage metrics), not Cloud Logging.
+
+      Browser evidence (owner, 2026-11-23): `POST .../models/gemini-3.8-flash:generateContent`
+      returns **500 Internal Server Error**, then **503 Service Unavailable**;
+      the "Gemini 2.5 deprecated" notice is a generic backend warning, not our
+      model. These are server-side errors on the primary model. Fix applied:
+      cloud requests no longer send strict `responseSchema` / `responseMimeType`
+      (a known 500 source); the prompt still asks for JSON and
+      `parseExtractionJson` already handles fences/prose. On-device structured
+      output is unchanged. Timeout retry with `gemini-3.5-flash-lite` from the
+      previous update remains. Re-verify in the owner's browser; if 500/503
+      persists on both models, the remaining cause is Google-side availability
+      and is outside this repo.
+
+- [x] Deploy the current `dist/` build (`index-C1ZBH-HB.js`) to Firebase
+      Hosting for `my-memory-hybrid-2026` and verify the live URL serves the
+      new assets.
+
+      Note (2026-11-23): Hosting release completed (11 files from `dist/`).
+      Live URL <https://my-memory-hybrid-2026.web.app> returned HTTP 200 and
+      serves `index-C1ZBH-HB.js` / `index-CRCY3k-K.css`, matching the local
+      build. The 4-loop guide is no longer present on the live app; TAGS /
+      FILTERS rails and all four loops remain. Source changes are not yet
+      committed (owner asked for deploy only).
+
+## Deploy: Trash nav + cloud extract fixes (2026-11-23)
+
+- [x] Deploy the current `dist/` build to Firebase Hosting for
+      `my-memory-hybrid-2026` and verify the live URL serves the new assets.
+
+      Note (2026-11-23): Hosting release completed. Live URL
+      <https://my-memory-hybrid-2026.web.app> returned HTTP 200 and serves
+      `index-DJSr03dq.js`, matching the local build. This release includes the
+      Trash nav item, the no-schema cloud request + timeout/fallback retry, and
+      the demo guide removal. Source remains uncommitted per owner workflow.
+
+## Deploy: service worker stale-cache fix (2026-11-23)
+
+- [x] Deploy the current `dist/` build (`index-DJSr03dq.js`, `sw.js` v2) to
+      Firebase Hosting for `my-memory-hybrid-2026` and verify the live URL
+      serves the new service worker and assets.
+
+      Note (2026-11-23): Hosting release completed. Live `/sw.js` serves
+      `const CACHE_NAME = 'my-memory-v2'` and the live HTML references
+      `index-DJSr03dq.js` (HTTP 200). Existing clients get the new SW on their
+      next visit; one extra reload may be needed for it to claim the page and
+      evict the v1 cache. Source remains uncommitted per owner workflow.
+
+## Deploy: compact cloud-extract status (2026-11-23)
+
+- [x] Deploy the current `dist/` build (`index-CkWV9u1x.js`) to Firebase
+      Hosting for `my-memory-hybrid-2026` and verify the live URL serves the
+      new assets.
+
+      Note (2026-11-23): Hosting release completed. The live asset
+      `index-CkWV9u1x.js` returns HTTP 200; a cache-busted HTML request serves
+      that hash (plain requests may show the CDN-cached previous index.html for
+      a short while). Source remains uncommitted per owner workflow.
+
+## Deploy: remove empty filter-strip shell (2026-11-23)
+
+- [x] Deploy the current `dist/` build (`index-KskRFqbM.js`) to Firebase
+      Hosting for `my-memory-hybrid-2026` and verify the live URL serves the
+      new assets.
+
+      Note (2026-11-23): Hosting release completed; a cache-busted live HTML
+      request serves `index-KskRFqbM.js` (HTTP 200). Desktop Overview no longer
+      renders the empty strip; suggestions live in the SideNav. Source remains
+      uncommitted per owner workflow.
+
+## Deploy & commit: quiet UX polish (2026-11-23)
+
+- [x] Deploy the current `dist/` build (`index-Cn2hfRHY.js`) to Firebase
+      Hosting for `my-memory-hybrid-2026` and verify the live URL serves the
+      new assets.
+
+      Note (2026-11-23): Hosting release completed; a cache-busted live HTML
+      request serves `index-Cn2hfRHY.js` (HTTP 200).
+- [x] Commit all pending source/doc changes with a descriptive message; check
+      no `.env`, credentials or debug tokens are staged.
+
+      Note (2026-11-23): staged diff contains only source/docs (16 files);
+      no secret patterns. Commit covers the accumulated UX polish, cloud
+      extraction fixes and service worker cache fix in this working tree.

@@ -1,4 +1,4 @@
-import { Fingerprint } from 'lucide-react';
+import { Cloud, Fingerprint } from 'lucide-react';
 import type { AuthSession, Language, Tab } from '../types';
 import type { DateFilter, TypeFilter } from '../lib/dateFilter';
 import { t } from '../lib/i18n';
@@ -9,8 +9,6 @@ import { NAV_ITEMS } from './BottomNav';
 import AccountMenu from './AccountMenu';
 import TagRail from './TagRail';
 import FilterRail from './FilterRail';
-import DemoChecklist from './DemoChecklist';
-import type { DemoLoopProgress } from './DemoWalkthrough';
 
 interface Props {
   active: Tab;
@@ -18,6 +16,7 @@ interface Props {
   language: Language;
   reviewCount: number;
   memoriesCount: number;
+  trashCount?: number;
   session: AuthSession;
   onSignOut: () => Promise<void> | void;
   onDeleteAccount: () => Promise<void> | void;
@@ -30,6 +29,9 @@ interface Props {
   onToggleTag?: (tag: string | null) => void;
   untaggedCount?: number;
   showUntagged?: boolean;
+  suggestionCount?: number;
+  onReviewSuggestions?: () => void;
+  onRefreshSuggestions?: () => void;
   typeFilter?: TypeFilter;
   onTypeFilterChange?: (value: TypeFilter) => void;
   dateFilter?: DateFilter;
@@ -37,10 +39,6 @@ interface Props {
   groupByTag?: boolean;
   onGroupByTagChange?: (next: boolean) => void;
   typeCounts?: Record<TypeFilter, number>;
-  demoMode?: boolean;
-  demoProgress?: DemoLoopProgress;
-  onDemoJump?: (tab: Tab) => void;
-  onDemoHide?: () => void;
 }
 
 export default function SideNav({
@@ -49,6 +47,7 @@ export default function SideNav({
   language,
   reviewCount,
   memoriesCount,
+  trashCount = 0,
   session,
   onSignOut,
   onDeleteAccount,
@@ -61,6 +60,9 @@ export default function SideNav({
   onToggleTag,
   untaggedCount = 0,
   showUntagged = false,
+  suggestionCount = 0,
+  onReviewSuggestions,
+  onRefreshSuggestions,
   typeFilter = 'all',
   onTypeFilterChange,
   dateFilter = 'all',
@@ -68,10 +70,6 @@ export default function SideNav({
   groupByTag = false,
   onGroupByTagChange,
   typeCounts,
-  demoMode = false,
-  demoProgress,
-  onDemoJump,
-  onDemoHide,
 }: Props) {
   const online = useOnlineStatus();
   const storageUsage = useStorageEstimate();
@@ -92,7 +90,7 @@ export default function SideNav({
       </div>
 
       {NAV_ITEMS.map(({ id, icon: Icon, key }) => {
-        const isActive = active === id || (id === 'forget' && active === 'trash');
+        const isActive = active === id;
         return (
           <button
             key={id}
@@ -115,22 +113,14 @@ export default function SideNav({
                 {reviewCount}
               </span>
             )}
+            {id === 'trash' && trashCount > 0 && (
+              <span className="rounded-full bg-surface2 px-2 text-[11px] font-bold text-ink2">
+                {trashCount}
+              </span>
+            )}
           </button>
         );
       })}
-
-      {/* Demo guide lives in the sidebar on desktop; the card in main is
-          rendered only below md. */}
-      {demoMode && demoProgress && onDemoJump && onDemoHide && (
-        <div className="mt-4 border-t border-line pt-3">
-          <DemoChecklist
-            language={language}
-            progress={demoProgress}
-            onJump={onDemoJump}
-            onDismiss={onDemoHide}
-          />
-        </div>
-      )}
 
       {/* Tag rail: desktop-only, and only where the shared activeTags scope
           means something (Memories filters, Ask scopes answers). */}
@@ -143,6 +133,9 @@ export default function SideNav({
             onToggleTag={onToggleTag}
             showUntagged={showUntagged}
             untaggedCount={untaggedCount}
+            suggestionCount={suggestionCount}
+            onReviewSuggestions={onReviewSuggestions}
+            onRefreshSuggestions={onRefreshSuggestions}
           />
         </div>
       )}
@@ -172,6 +165,12 @@ export default function SideNav({
               {t(language, online ? 'onlineLive' : 'offlineLive')}
             </span>
           </div>
+          {cloudExtract && (
+            <div className="mt-1 flex items-center gap-1.5 text-gold" title={t(language, 'cloudExtractOn')}>
+              <Cloud size={11} className="shrink-0" />
+              <span className="truncate text-[10px] font-bold">{t(language, 'cloudExtractOnShort')}</span>
+            </div>
+          )}
           {technical && storageUsage !== null && (
             <p className="mt-1 truncate text-[10px] text-ink3">
               {formatBytes(storageUsage)} {t(language, 'localStorage')}

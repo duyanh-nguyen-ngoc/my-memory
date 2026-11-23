@@ -17,7 +17,7 @@
 | UI-005 | Memory detail sheet | tap a capture | bottom sheet < 768, right drawer 768–1023, centred window >= 1024 | touch, arrow keys >= 1024 |
 | UI-006 | HUD | in every tab, collapsible | responsive, aligned with content width | read-only |
 | UI-007 | Toast | after trashing/restoring | fixed bottom (above safe area) | undo / dismiss |
-| UI-008 | Sidebar browse rails | `SideNav`, tabs `memories` / `ask`; FILTERS on `memories`; demo checklist in demo mode | desktop >= 768 only (hidden with `SideNav` below `md`) | `#tag` rows with counts, type/date rows, Group-by-tag toggle, 4-loop checklist |
+| UI-008 | Sidebar browse rails | `SideNav`, tabs `memories` / `ask`; FILTERS on `memories` | desktop >= 768 only (hidden with `SideNav` below `md`) | `#tag` rows with counts, type/date rows, Group-by-tag toggle |
 
 ### Responsive layout (2026-11-21)
 
@@ -196,6 +196,71 @@ moved left and main keeps only the greeting card, the small actions strip
 
 Below `md` nothing changed: the filter strip and guide card are still in the
 main column, verified in a 375px browser pass.
+
+### Quiet UX polish (2026-11-23)
+
+Hybrid details stay out of the normal layout: the provenance badge is still a
+small chip, but tapping it now reveals **one plain-language line** (where the
+result came from and what that means); model IDs, call modes and latency remain
+behind the existing Technical details toggle. The Nano availability notice and
+the one-time Cloud AI enable prompt are now slim, inline, dismissible hints —
+only shown while they can still help. No dashboards, tours or extra chrome were
+added; onboarding's one-line privacy/hybrid copy and live Nano state are
+unchanged.
+
+### No filter-strip shell in desktop Overview (2026-11-23) — correction
+
+The earlier note that main keeps a "slim actions strip" is superseded: once
+all filters, Trash and cloud status had moved out, that strip rendered as an
+**empty rounded pill** on desktop when no suggested tags existed. The whole
+sticky strip is now `md:hidden`; the suggested-tags review pill and refresh
+action were lifted to `App` state and live in the `SideNav` TAGS section on
+desktop. Below `md` the original strip (filters + actions) is unchanged.
+
+### Compact cloud-extract status (2026-11-23)
+
+The "Cloud extract enabled (this device only)" banner was removed from the
+main column. Desktop shows a compact **Cloud AI: On** line with a cloud icon in
+the `SideNav` status card (next to the online pill); mobile shows a small
+icon-only badge beside the online pill, with the full label as aria-label/title.
+Consent, extraction and provenance behaviour are unchanged; the enable/disable
+controls remain in the account menu and the first-time prompt.
+
+### Service worker cache strategy (2026-11-23)
+
+`public/sw.js` now uses **network-first with cache fallback** for same-origin
+assets (navigation was already network-first) and cache name `my-memory-v2`.
+Previously assets were cache-first with a fixed `my-memory-v1` name, so
+installed clients kept serving the previous deploy's JS/CSS after Hosting
+releases (the "Trash placeholder still in Overview" report). Offline reloads
+still resolve from cache; an SW update deletes the older cache. Installed
+clients may need one extra reload for the new SW to take control.
+
+### Trash as a navigation item (2026-11-23)
+
+The Trash count badge was removed from the Memories filter strip (it looked
+wrong at the top of Overview). `Trash` is now the fourth item in both the
+desktop `SideNav` and mobile `BottomNav`, sharing `NAV_ITEMS`, with the count
+of trashed captures as a badge. `handleTabChange` records the originating tab
+when entering Trash, so the Trash screen's Back button returns there; the old
+"Forget is active while Trash is open" special case is gone. Forget keeps its
+own "Open Trash (n)" shortcut. Verified at 1440px and 375px: no trash control
+in the Overview strip, badge appears after a decision, Back returns to the
+origin tab.
+
+### Demo guide removed (2026-11-23) — correction
+
+The "Try the 4 core loops" guide is **no longer shipped**, in either placement:
+the mobile card (`DemoWalkthrough`) and the desktop sidebar checklist
+(`DemoChecklist`) were deleted, along with `DEMO_STEPS`, the `demoProgress` /
+`demoGuideHidden` state and progress writes in `App`, the guide props in
+`SideNav`, and the `demoGuide*` / `demoStep*` EN/VI strings. The two earlier
+subsections that describe building and verifying the guide are historical
+(Verified at the time), not current as-built truth. Demo mode itself, the four
+loops (capture, local Ask, Forget decision, Trash restore) and the TAGS /
+FILTERS rails are unchanged. Verified in a fresh headless-Chromium pass at
+1440px and 375px: no guide text or section exists, all four loops still work,
+and the mobile filter strip remains intact.
 
 Prototype elements that are deliberately not implemented: GPS/camera EXIF
 fields, an Ask microphone, invented confidence or neural-index badges,

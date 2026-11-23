@@ -41,6 +41,7 @@ export function SourceBadge({
   language: Language;
   plain?: boolean;
 }) {
+  const [open, setOpen] = useState(false);
   const label = plain
     ? source === 'IN_CLOUD'
       ? t(language, 'answeredWithCloud')
@@ -50,9 +51,27 @@ export function SourceBadge({
       : source === 'SIMULATED'
         ? t(language, 'simulated')
         : t(language, 'onDevice');
+  const hint = source === 'IN_CLOUD'
+    ? t(language, 'sourceHintCloud')
+    : source === 'SIMULATED'
+      ? t(language, 'sourceHintLocal')
+      : t(language, 'sourceHintOnDevice');
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${SOURCE_STYLE[source]}`}>
-      <SourceIcon source={source} /> {label}
+    <span className="inline-flex flex-wrap items-center gap-x-1 gap-y-0.5">
+      <button
+        type="button"
+        onClick={() => setOpen((value) => !value)}
+        aria-expanded={open}
+        aria-label={`${label}: ${hint}`}
+        className={`inline-flex min-h-11 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${SOURCE_STYLE[source]}`}
+      >
+        <SourceIcon source={source} /> {label}
+      </button>
+      {open && (
+        <span className="w-full rounded-lg bg-surface2 px-2 py-1 text-[11px] normal-case tracking-normal text-ink2">
+          {hint}
+        </span>
+      )}
     </span>
   );
 }

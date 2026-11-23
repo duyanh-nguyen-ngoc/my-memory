@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { ChevronDown, ChevronUp, Search } from 'lucide-react';
+import { ChevronDown, ChevronUp, RefreshCw, Search, Sparkles } from 'lucide-react';
 import type { Language } from '../types';
 import { t } from '../lib/i18n';
 import { sortTagOptions, UNTAGGED_VALUE, type TagOption } from '../lib/tagOptions';
@@ -13,6 +13,9 @@ interface Props {
   untaggedCount?: number;
   collapsedCount?: number;
   searchThreshold?: number;
+  suggestionCount?: number;
+  onReviewSuggestions?: () => void;
+  onRefreshSuggestions?: () => void;
 }
 
 /**
@@ -31,6 +34,9 @@ export default function TagRail({
   untaggedCount,
   collapsedCount = 6,
   searchThreshold = 12,
+  suggestionCount = 0,
+  onReviewSuggestions,
+  onRefreshSuggestions,
 }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [query, setQuery] = useState('');
@@ -80,6 +86,31 @@ export default function TagRail({
           </button>
         )}
       </div>
+
+      {suggestionCount > 0 && (
+        <div className="flex items-center gap-1 px-3 pb-1">
+          {onReviewSuggestions && (
+            <button
+              type="button"
+              onClick={onReviewSuggestions}
+              className="inline-flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-xl bg-accent-soft px-2 text-left text-[11px] font-bold text-accent"
+            >
+              <Sparkles size={12} className="shrink-0" />
+              <span className="truncate">{t(language, 'suggestedTagsPill', { n: suggestionCount })}</span>
+            </button>
+          )}
+          {onRefreshSuggestions && (
+            <button
+              type="button"
+              onClick={onRefreshSuggestions}
+              aria-label={t(language, 'refreshGroups')}
+              className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-xl border border-line bg-canvas text-ink2"
+            >
+              <RefreshCw size={12} />
+            </button>
+          )}
+        </div>
+      )}
 
       {showSearch && (
         <div className="mb-1 flex items-center gap-2 rounded-xl border border-line bg-bg px-2.5">

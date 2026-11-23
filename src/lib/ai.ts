@@ -228,10 +228,10 @@ export async function extractCapture(
         inCloudParams: {
           model: cloudModel,
           systemInstruction: ON_DEVICE_PROMPT_INSTRUCTIONS,
-          generationConfig: {
-            responseMimeType: 'application/json',
-            responseSchema: getExtractionSchema(Schema),
-          },
+          // No responseSchema/responseMimeType here: strict structured-output
+          // configs have returned HTTP 500 from the cloud backend, and the
+          // prompt already asks for JSON. parseExtractionJson tolerates fences
+          // and surrounding prose, so plain generation works across models.
         },
       });
 
@@ -258,11 +258,14 @@ export async function extractCapture(
         if (settings.cloudModel === FALLBACK_CLOUD_MODEL || !shouldRetryCloudFallback(primaryError)) {
           throw primaryError;
         }
-        console.warn('[ai] primary cloud extraction failed; retrying with fallback', primaryError);
+        console.warn(
+          `[ai] cloud extraction (${settings.cloudModel}) failed; retrying with ${FALLBACK_CLOUD_MODEL}`,
+          primaryError,
+        );
         const fallbackModel = buildCloud(FALLBACK_CLOUD_MODEL);
         result = await withTimeout(
           fallbackModel.generateContent(parts as Parameters<GenerativeModel['generateContent']>[0]),
-          CLOUD_EXTRACT_TIMEOUT_MS,
+          CLOUD_FALLBACK_TIMEOUT_MS,
           'Fallback cloud extraction',
         );
       }
@@ -451,7 +454,8 @@ function simulatedAnswer(question: string, captures: CaptureRecord[], intent: 's
 
 const SHORT_ON_DEVICE_TIMEOUT_MS = 8_000;
 const LONG_CLOUD_TIMEOUT_MS = 12_000;
-const CLOUD_EXTRACT_TIMEOUT_MS = 25_000;
+const CLOUD_EXTRACT_TIMEOUT_MS = 30_000;
+const CLOUD_FALLBACK_TIMEOUT_MS = 20_000;
 
 export function withTimeout<T>(promise: Promise<T>, ms: number, label = 'AI call'): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -477,9 +481,11 @@ export function isTransientAiError(error: unknown): boolean {
 /** Cloud model retry also covers 404 / unsupported primary model IDs so
  * `FALLBACK_CLOUD_MODEL` can recover when a configured model ID is unavailable. */
 export function shouldRetryCloudFallback(error: unknown): boolean {
-  if (isTransientAiError(error)) return true;
   const message = (error instanceof Error ? error.message : String(error)).toLowerCase();
-  if (/403|401|permission|app.?check|unauthori[sz]ed|forbidden|quota|429|offline|network|failed to fetch|timed out|api key/.test(message)) {
+  // A slow or stalled primary model is exactly when the fast fallback helps.
+  if (/timed? ?out|timeout|deadline/.test(message)) return true;
+  if (isTransientAiError(error)) return true;
+  if (/403|401|permission|app.?check|unauthori[sz]ed|forbidden|quota|429|offline|network|failed to fetch|api key/.test(message)) {
     return false;
   }
   return /404|not.?found|unsupported/.test(message);

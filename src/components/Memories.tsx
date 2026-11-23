@@ -40,9 +40,10 @@ interface Props {
   onAcceptTagGroup?: (group: TagGroupProposal, selectedIds: string[], labelOverride?: string) => Promise<void> | void;
   onDismissTagGroup?: (group: TagGroupProposal) => Promise<void> | void;
   onRefreshTagGroups?: () => void;
+  suggestionsOpen: boolean;
+  onSuggestionsOpenChange: (open: boolean) => void;
   onRenameTagGroup?: (group: TagGroupProposal, label: string) => Promise<void> | void;
   onManualTrash?: (capture: CaptureRecord) => Promise<void> | void;
-  onOpenTrash?: () => void;
   trashDays?: number;
   activeTags?: string[];
   onActiveTagsChange?: (tags: string[]) => void;
@@ -120,9 +121,10 @@ export default function Memories({
   onAcceptTagGroup,
   onDismissTagGroup,
   onRefreshTagGroups,
+  suggestionsOpen,
+  onSuggestionsOpenChange,
   onRenameTagGroup,
   onManualTrash,
-  onOpenTrash,
   trashDays = 30,
   activeTags: sharedActiveTags = [],
   onActiveTagsChange,
@@ -177,7 +179,6 @@ export default function Memories({
   const [tagsOpen, setTagsOpen] = useState(false);
   const [datesOpen, setDatesOpen] = useState(false);
   const [typesOpen, setTypesOpen] = useState(false);
-  const [suggestionsOpen, setSuggestionsOpen] = useState(false);
   const [openMenuId, setOpenMenuId] = useState<string | null>(null);
   const [cloudBannerDismissed, setCloudBannerDismissed] = useState(false);
   const typesRef = useRef<HTMLDivElement>(null);
@@ -188,7 +189,7 @@ export default function Memories({
   useOutsideDismiss(typesRef, typesOpen, () => setTypesOpen(false));
   useOutsideDismiss(datesRef, datesOpen, () => setDatesOpen(false));
   useOutsideDismiss(tagsRef, tagsOpen, () => setTagsOpen(false));
-  useDialog(suggestionsRef, suggestionsOpen, () => setSuggestionsOpen(false));
+  useDialog(suggestionsRef, suggestionsOpen, () => onSuggestionsOpenChange(false));
   useDialog(trashConfirmRef, Boolean(confirmTrash), () => setConfirmTrash(null));
   const online = useOnlineStatus();
   // Must match Tailwind's xl breakpoint (80rem).
@@ -351,7 +352,6 @@ export default function Memories({
   };
 
   const visibleCaptures = captures.filter((c) => c.retentionState !== 'trashed');
-  const trashedCount = captures.length - visibleCaptures.length;
   const allTags = Array.from(new Set(visibleCaptures.flatMap((c) => c.tags || []))).sort((a, b) =>
     a.localeCompare(b),
   );
@@ -652,6 +652,15 @@ export default function Memories({
             <span className={`h-1.5 w-1.5 animate-pulse-dot rounded-full ${online ? 'bg-teal' : 'bg-gold'}`} />
             {t(language, online ? 'onlineLive' : 'offlineLive')}
           </span>
+          {aiAvailable && online && cloudExtractConsent && (
+            <span
+              title={t(language, 'cloudExtractOn')}
+              aria-label={t(language, 'cloudExtractOn')}
+              className="grid min-h-11 min-w-11 place-items-center rounded-full bg-gold-soft text-gold"
+            >
+              <Cloud size={13} />
+            </span>
+          )}
           {technical && storageUsage != null && (
             <span className="rounded-full bg-surface2 px-3 py-1.5 text-[10.5px] font-bold text-ink2">
               {formatBytes(storageUsage)}
@@ -667,7 +676,7 @@ export default function Memories({
           onChange={(event) => { void handlePhotoBatch(event.target.files); event.target.value = ''; }}
         />
 
-        <div className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-canvas/95 px-3 py-2 shadow-sm backdrop-blur md:w-fit">
+        <div className="sticky top-0 z-10 -mx-1 flex flex-wrap items-center gap-2 rounded-2xl border border-line bg-canvas/95 px-3 py-2 shadow-sm backdrop-blur md:hidden">
           <div ref={typesRef} className="relative md:hidden">
             <button
               type="button"
@@ -782,20 +791,10 @@ export default function Memories({
           {tagGroups.length > 0 && (
             <button
               type="button"
-              onClick={() => setSuggestionsOpen(true)}
+              onClick={() => onSuggestionsOpenChange(true)}
               className="inline-flex min-h-11 items-center gap-1 rounded-full bg-accent-soft px-3 text-[11px] font-bold text-accent"
             >
               <Sparkles size={13} /> {t(language, 'suggestedTagsPill', { n: tagGroups.length })}
-            </button>
-          )}
-          {onOpenTrash && trashedCount > 0 && (
-            <button
-              type="button"
-              onClick={onOpenTrash}
-              aria-label={t(language, 'openTrash', { n: trashedCount })}
-              className="inline-flex min-h-11 items-center gap-1 rounded-full border border-line bg-canvas px-3 text-[11px] font-bold text-ink2"
-            >
-              <Trash2 size={13} /> {trashedCount}
             </button>
           )}
           {onRefreshTagGroups && tagGroups.length > 0 && (
@@ -879,35 +878,25 @@ export default function Memories({
           </div>
         )}
 
-        {aiAvailable && online && cloudExtractConsent && (
-          <div className="inline-flex w-fit items-center gap-1.5 rounded-full border border-gold/30 bg-gold-soft px-3 py-1 text-[11px] font-bold text-gold">
-            <Cloud size={12} /> {t(language, 'cloudExtractActiveBadge')}
-          </div>
-        )}
-
         {aiAvailable && online && !cloudExtractConsent && !cloudBannerDismissed && onRequestCloudExtract && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-gold/30 bg-gold-soft/70 px-3.5 py-2 text-[11.5px]">
-            <div className="flex min-w-0 flex-1 items-center gap-2 text-ink">
-              <Cloud size={15} className="shrink-0 text-gold" />
-              <span>{t(language, 'cloudExtractPromptBanner')}</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={onRequestCloudExtract}
-                className="min-h-11 rounded-full bg-canvas px-3 text-[11px] font-bold text-gold shadow-sm hover:border-gold"
-              >
-                {t(language, 'cloudExtractEnableCta')}
-              </button>
-              <button
-                type="button"
-                onClick={() => setCloudBannerDismissed(true)}
-                aria-label={t(language, 'dismiss')}
-                className="grid min-h-11 min-w-11 place-items-center rounded-full text-ink3 hover:text-ink"
-              >
-                <X size={14} />
-              </button>
-            </div>
+          <div className="flex items-center gap-2 rounded-xl bg-gold-soft px-3 py-1.5 text-[11px] text-ink2">
+            <Cloud size={13} className="shrink-0 text-gold" />
+            <span className="min-w-0 flex-1 leading-snug">{t(language, 'cloudExtractPromptBanner')}</span>
+            <button
+              type="button"
+              onClick={onRequestCloudExtract}
+              className="min-h-11 rounded-full px-3 text-[11px] font-bold text-gold hover:bg-canvas"
+            >
+              {t(language, 'cloudExtractEnableCta')}
+            </button>
+            <button
+              type="button"
+              onClick={() => setCloudBannerDismissed(true)}
+              aria-label={t(language, 'dismiss')}
+              className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-full text-ink3 hover:text-ink"
+            >
+              <X size={13} />
+            </button>
           </div>
         )}
 
@@ -1144,13 +1133,13 @@ export default function Memories({
         />
       )}
       {suggestionsOpen && tagGroups.length > 0 && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-0 sm:items-center sm:p-4" onClick={() => setSuggestionsOpen(false)}>
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-0 sm:items-center sm:p-4" onClick={() => onSuggestionsOpenChange(false)}>
           <div ref={suggestionsRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t(language, 'groupsTitle')} className="animate-sheet flex max-h-[82dvh] w-full max-w-lg flex-col rounded-t-3xl border border-line bg-canvas p-4 shadow-xl outline-none sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-center justify-between pb-2">
               <h2 className="flex items-center gap-1.5 text-[14px] font-bold">
                 <Sparkles size={14} className="text-accent" /> {t(language, 'groupsTitle')}
               </h2>
-              <button type="button" onClick={() => setSuggestionsOpen(false)} aria-label={t(language, 'cancel')} className="grid min-h-11 min-w-11 place-items-center rounded-full text-ink3 hover:text-ink">
+              <button type="button" onClick={() => onSuggestionsOpenChange(false)} aria-label={t(language, 'cancel')} className="grid min-h-11 min-w-11 place-items-center rounded-full text-ink3 hover:text-ink">
                 <X size={16} />
               </button>
             </div>

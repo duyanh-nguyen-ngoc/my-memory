@@ -73,6 +73,7 @@ export default function Ask({
   const online = useOnlineStatus();
   const [pending, setPending] = useState(false);
   const [hasAsked, setHasAsked] = useState(false);
+  const [nanoHintDismissed, setNanoHintDismissed] = useState(false);
   const [ideasOpen, setIdeasOpen] = useState(false);
   const requestSeq = useRef(0);
   const answerRef = useRef<HTMLElement>(null);
@@ -274,13 +275,18 @@ export default function Ask({
           )}
         </div>
 
-        {nanoStatus !== 'readily' && (
-          <div className="flex items-start gap-2.5 rounded-2xl border border-gold/30 bg-gold-soft p-3 text-ink">
-            <AlertTriangle size={16} className="mt-0.5 shrink-0 text-gold" />
-            <div className="text-[11.5px] leading-snug">
-              <p className="font-bold text-gold">{t(language, 'flow7Title')}</p>
-              <p className="mt-0.5 text-ink2">{nanoBannerBody}</p>
-            </div>
+        {nanoStatus !== 'readily' && !nanoHintDismissed && (
+          <div className="flex items-center gap-2 rounded-xl bg-gold-soft px-3 py-1.5 text-[11px] text-ink2">
+            <AlertTriangle size={13} className="shrink-0 text-gold" />
+            <span className="min-w-0 flex-1 leading-snug">{nanoBannerBody}</span>
+            <button
+              type="button"
+              onClick={() => setNanoHintDismissed(true)}
+              aria-label={t(language, 'dismiss')}
+              className="grid min-h-11 min-w-11 shrink-0 place-items-center rounded-full text-ink3 hover:text-ink"
+            >
+              <X size={13} />
+            </button>
           </div>
         )}
 
