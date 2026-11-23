@@ -1563,4 +1563,17 @@ or forgetting behaviour changes.
       filter and switch the view out of Overview, the guide checklist ticks all
       four loops, and the mobile strip/guide card remain intact. No new unit
       tests (pure filter logic is unchanged and already covered); the two
-      renderings share one state in `App`. Not committed/deployed in this pass.
+      renderings share one state in `App`. Committed in `1c3ffb7`; deploy
+      tracked below.
+
+## Deploy: desktop sidebar browsing (2026-11-23)
+
+- [x] Deploy the current `dist/` build (`index-BXj6VbWT.js`) to Firebase
+      Hosting for `my-memory-hybrid-2026` and verify the live URL serves the
+      new assets.
+
+      Note (2026-11-23): Hosting release completed (11 files from `dist/`).
+      Live URL <https://my-memory-hybrid-2026.web.app> returned HTTP 200 and
+      serves `index-BXj6VbWT.js` / `index-BuvJ-FKc.css`, matching the local
+      build. Includes the sidebar filters, demo checklist and compacted main
+      actions strip.
