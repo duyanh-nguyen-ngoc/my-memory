@@ -1512,3 +1512,14 @@ transcript-less voice memos exposed the button against placeholder text.
       (`index-DE0i2q4F.js` / `index-BiBwJn3_.css`) pass. Live Firebase Hosting
       deployed to `https://my-memory-hybrid-2026.web.app` (HTTP `200`, serving
       `index-DE0i2q4F.js` / `index-BiBwJn3_.css`).
+
+## Deploy: desktop tag rail & extraction fixes (2026-11-23)
+
+- [x] Deploy the current `dist/` build (`index-DS_Hs7YJ.js`) to Firebase
+      Hosting for `my-memory-hybrid-2026` and verify the live URL serves the
+      new assets.
+
+      Note (2026-11-23): Hosting release completed (11 files from `dist/`).
+      Live URL <https://my-memory-hybrid-2026.web.app> returned HTTP 200 and
+      serves `index-DS_Hs7YJ.js` / `index-TkbV2rba.css`, matching the local
+      build. Includes the desktop tag rail and the Cloud AI extraction fixes.
