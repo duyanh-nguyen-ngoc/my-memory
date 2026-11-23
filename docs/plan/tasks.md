@@ -1422,6 +1422,69 @@ tags across `Memories` and `Ask`.
       (HTTP 200, serving `index-A4NN4RpR.js` / `index-BzK22BpU.css`). Live
       browser check of multi-tag popover & Clear-all collection exit pending.
 
+## Desktop sidebar tag rail (2026-11-23)
+
+Scope: owner review (2026-11-23) — desktop UX hides the primary tag axis inside
+a dropdown on the Memories filter strip. Target: a persistent tag rail in the
+`SideNav` for `memories` / `ask` on `md+`, sharing the existing `activeTags`
+state; mobile keeps the dropdown. Tags stay local-only (never synced) and
+suggested tags stay proposal-only (the rail lists accepted `tags` only).
+
+- [x] `src/components/TagRail.tsx`: vertical tag list reusing
+      `sortTagOptions` / `toggleTagSelection` / `UNTAGGED_VALUE` — All,
+      Untagged, `#tag` rows with counts, multi-select, collapse past ~6 with
+      "+N more", search past 12 tags, `min-h-11` targets, aria-labels, EN/VI.
+- [x] `src/components/SideNav.tsx`: render the rail between the nav items and
+      the status/account block, only for `memories` / `ask`; scrollable section
+      that shrinks (`min-h-0 flex-1`) so the footer stays pinned.
+- [x] `src/App.tsx`: pass non-trashed tag counts, `activeTags`, untagged count
+      and a toggle handler built on `toggleTagSelection`.
+- [x] `src/components/Memories.tsx`: hide the tag popover button at `md+` (the
+      rail owns desktop); keep `view` in sync when `activeTags` changes
+      externally (overview → all when a tag is selected; collection → all when
+      cleared) and reset paging.
+- [x] `src/lib/i18n.ts`: `tagsSection` EN/VI (reuse existing `allTags`,
+      `untagged`, `tagFilter*` keys).
+- [x] Docs: `docs/as-built/DESIGN.md` (UI-008 + dated subsection) and
+      `docs/as-built/VERIFICATION.md`.
+- [x] Verify: `npm run typecheck && npm run lint && npm test && npm run build`.
+
+      Note (2026-11-23): all items implemented and verified — typecheck, lint
+      (0 warnings), 39/39 tests, production build (`index-DS_Hs7YJ.js`), plus a
+      headless Chromium run at 1440px (Playwright, demo mode): rail shows live
+      counts, tag select filters Memories (view syncs out of Overview), scope
+      carries into Ask and rail `Clear all` removes it, popover hidden at `md+`.
+      Screenshot evidence in the session; no new unit tests (pure logic already
+      covered by `tagOptions` tests; `TagRail` is render-only).
+
+## Demo walkthrough four-loop check (2026-11-23)
+
+Scope: owner asked to "try the 4 core loops guide" (Capture → Ask → Forget →
+Trash, `DemoWalkthrough.tsx`). Verify the progress wiring end to end, exercise
+the guide in a browser if one is available here, and fix anything broken.
+
+- [x] Review wiring: `captured` in `handleCapture`, `asked` in `handleAsk`,
+      `reviewed` in `handleDecide`, `trashed` in `handleRestore` and on jump to
+      Trash; jump buttons reach the right tabs; check whether guide dismissal
+      and loop progress should persist per session (record the decision).
+- [x] Try the guide in a browser (demo mode): complete all four loops and
+      confirm each step ticks and the "done" state appears. If no browser is
+      available here, record it as UNVERIFIED with the exact manual steps.
+- [x] Verify: `npm run typecheck && npm run lint && npm test && npm run build`
+      after any fix; update `docs/as-built/DESIGN.md` / `VERIFICATION.md`.
+
+      Note (2026-11-23): no code fix was needed — the wiring was correct.
+      Headless Chromium (Playwright) at 1440px completed all four loops in demo
+      mode: Note capture, local Ask answer, Forget "Move to trash" decision,
+      and jump + Restore in Trash; each step ticked and the guide ended on
+      "All 4 loops explored!" with no uncaught page errors. Decisions recorded
+      in `docs/as-built/DESIGN.md`: loop progress and guide dismissal stay
+      session-only (no user-meta write, so the guide re-offers each demo
+      session); loop 4 ticks on jumping to Trash, matching its "Check 30-day
+      Trash" label. `extractCapture` was confirmed to never throw (returns a
+      labelled fallback), so the Capture loop cannot get stuck on model
+      failure. Narrow viewports for the rail remain a manual check.
+
 ## Fix Cloud AI extraction errors, payload resize & modal focus (2026-11-23)
 
 Scope: owner reported "Extract with Cloud AI" did not work. Root causes fixed:
