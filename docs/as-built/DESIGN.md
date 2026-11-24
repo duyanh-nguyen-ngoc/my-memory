@@ -262,6 +262,30 @@ FILTERS rails are unchanged. Verified in a fresh headless-Chromium pass at
 1440px and 375px: no guide text or section exists, all four loops still work,
 and the mobile filter strip remains intact.
 
+### Review fixes (2026-11-24)
+
+Code review of the quiet-UX commit changed four UI details:
+
+- The provenance chip is interactive in the Ask answer header, the detail sheet
+  and the inspector (tap to reveal one plain-language line). On timeline cards
+  it is a static badge with a `title` tooltip: `SourceBadge` accepts
+  `interactive={false}` there so a button is not nested inside the card's
+  button, and cards keep their previous height.
+- The tag-suggestions review dialog closes itself when the last group is
+  accepted or dismissed (`suggestionsOpen` is reset when `tagGroups` becomes
+  empty). It cannot reopen unprompted when a future group appears.
+- The provenance hints avoid unverifiable claims: `SIMULATED` says no model run
+  was *confirmed* (unknown SDK provenance maps to `SIMULATED`),
+  `IN_CLOUD` says the step was sent to Cloud AI and not saved to the account,
+  and the on-device hint says "processed" rather than "answered" because the
+  chip also appears on capture cards. EN and VI changed together.
+- The header cloud-extract chip in Memories is `role="img"` so its `aria-label`
+  is exposed to assistive technology.
+
+Possible follow-up (not implemented): `public/sw.js` now fetches every asset
+with no timeout before falling back to the cache. A fetch timeout or
+cache-first handling for hashed `/assets/*` would help slow connections.
+
 Prototype elements that are deliberately not implemented: GPS/camera EXIF
 fields, an Ask microphone, invented confidence or neural-index badges,
 encrypted-trash wording, bulk Empty Trash, invented structured fields,

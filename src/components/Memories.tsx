@@ -477,7 +477,7 @@ export default function Memories({
             </div>
           )}
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <SourceBadge source={capture.inferenceSource} language={language} plain={!technical} />
+            <SourceBadge source={capture.inferenceSource} language={language} plain={!technical} interactive={false} />
             <span className="text-[11px] text-ink3">
               {new Date(capture.capturedAt).toLocaleDateString(language === 'vi' ? 'vi-VN' : 'en-US', {
                 day: 'numeric', month: 'short',
@@ -654,6 +654,7 @@ export default function Memories({
           </span>
           {aiAvailable && online && cloudExtractConsent && (
             <span
+              role="img"
               title={t(language, 'cloudExtractOn')}
               aria-label={t(language, 'cloudExtractOn')}
               className="grid min-h-11 min-w-11 place-items-center rounded-full bg-gold-soft text-gold"

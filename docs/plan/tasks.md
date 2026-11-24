@@ -1913,3 +1913,42 @@ until the owner confirms the fix works.
       Note (2026-11-23): staged diff contains only source/docs (16 files);
       no secret patterns. Commit covers the accumulated UX polish, cloud
       extraction fixes and service worker cache fix in this working tree.
+
+## Review fixes: source chip, suggestions dialog, provenance hints (2026-11-24)
+
+Scope: code review of 1b55264 found a nested button in timeline cards, a stale
+suggestions-dialog flag, and provenance hint copy that can overstate facts.
+
+- [x] T1 SourceBadge: non-interactive variant for capture cards (no nested button)
+      Note: `interactive={false}` renders a static `span` with `title` and no
+      `min-h-11`. Verified at 1440px/375px: no nested buttons, tapping the
+      card chip opens one detail sheet, interactive chip still toggles the hint.
+- [x] T2 Reset `suggestionsOpen` when no tag groups remain
+      Note: `useEffect` in `App` resets the flag when `tagGroups.length` is 0.
+      Verified in demo mode after dismissing all groups: dialog closes and
+      stays closed. Reopening after a future new group was not exercised.
+- [x] T3 Provenance hint copy: SIMULATED and IN_CLOUD wording stays factual (EN + VI)
+      Note: all three hints reworded; typecheck confirms both locale objects
+      have the same keys. Live provider retention remains UNVERIFIED.
+- [x] T4 Header cloud chip: accessible label
+      Note: `role="img"` added to the `span`. UNVERIFIED in a browser: cloud
+      consent is unavailable in demo mode without Firebase config; role was
+      checked in source only.
+- [x] T5 Docs: DESIGN.md note + VERIFICATION.md row
+      Note: added the 2026-11-24 review-fixes subsection and verification row,
+      including the browser check counts and the unverified items.
+
+## Deploy & commit: review fixes (2026-11-24)
+
+- [x] Deploy the current `dist/` build (`index-j_cKHHZQ.js`) to Firebase
+      Hosting for `my-memory-hybrid-2026` and verify the live URL serves the
+      new assets.
+
+      Note (2026-11-24): Hosting release completed. A cache-busted live HTML
+      request serves `index-j_cKHHZQ.js` and `index-6kKqwlW5.css`; both the
+      hashed JS and `/sw.js` return HTTP 200.
+- [x] Commit all review-fix changes with a descriptive message; check no
+      `.env`, credentials or debug tokens are staged.
+
+      Note (2026-11-24): staged diff contains only the seven source/doc files;
+      no secret patterns, `.env` files or App Check debug tokens were found.

@@ -36,10 +36,12 @@ export function SourceBadge({
   source,
   language,
   plain = false,
+  interactive = true,
 }: {
   source: InferenceSource;
   language: Language;
   plain?: boolean;
+  interactive?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const label = plain
@@ -56,6 +58,16 @@ export function SourceBadge({
     : source === 'SIMULATED'
       ? t(language, 'sourceHintLocal')
       : t(language, 'sourceHintOnDevice');
+  if (!interactive) {
+    return (
+      <span
+        title={hint}
+        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${SOURCE_STYLE[source]}`}
+      >
+        <SourceIcon source={source} /> {label}
+      </span>
+    );
+  }
   return (
     <span className="inline-flex flex-wrap items-center gap-x-1 gap-y-0.5">
       <button

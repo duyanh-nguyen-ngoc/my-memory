@@ -113,6 +113,10 @@ export default function App() {
   const booted = useRef(false);
   const storageUsage = useStorageEstimate();
 
+  useEffect(() => {
+    if (!tagGroups.length) setSuggestionsOpen(false);
+  }, [tagGroups.length]);
+
   const syncTagSuggestions = async (
     currentCaptures: CaptureRecord[],
     dismissed: string[],
