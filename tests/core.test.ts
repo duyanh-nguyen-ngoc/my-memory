@@ -2,8 +2,10 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import type { CaptureRecord } from '../src/types';
 import { embed, contentWords } from '../src/lib/embeddings';
-import { isLongSynthesisQuestion, searchCaptures, tagBrowseTarget } from '../src/lib/search';
+import { isLongSynthesisQuestion, searchCaptures, tagBrowseTarget, informativeQuestionWords } from '../src/lib/search';
 import { buildAnswer, extractNumberTokens, verifyClaim } from '../src/lib/answer';
+import { isAggregateQuestion, captureAmount } from '../src/lib/aggregate';
+import { isDuplicateQuestion, buildDuplicateAnswer } from '../src/lib/duplicateBrowse';
 import {
   hasSensitiveEntities,
   isSensitiveEntity,
@@ -15,6 +17,7 @@ import {
 } from '../src/lib/ai';
 import {
   applyDecision,
+  hasPendingExpiryReview,
   moveToTrash,
   purgeExpiredTrash,
   scanForProposals,
@@ -140,6 +143,24 @@ describe('embeddings and search', () => {
     assert.ok(!hits.slice(0, 2).some((hit) => hit.capture.id === 'cap_med'));
   });
 
+  it('requires a specific word, not just a generic media word', async () => {
+    assert.deepEqual(informativeQuestionWords('duplicate photos'), ['duplicate']);
+    const portrait = await makeCapture({
+      id: 'cap_portrait',
+      type: 'photo',
+      summary: 'Portrait photo of a man wearing a blue shirt against a white background.',
+      entities: ['portrait', 'blue shirt', 'myphoto'],
+      tags: ['myphoto'],
+    });
+    const generic = await searchCaptures('duplicate photos', [portrait], 0.1);
+    assert.equal(generic.length, 0);
+    const specific = await searchCaptures('blue shirt photo', [portrait], 0.1);
+    assert.equal(specific[0]?.capture.id, 'cap_portrait');
+    const answer = await buildAnswer('duplicate photos', [portrait], 0.1);
+    assert.equal(answer.notFound, true);
+    assert.equal(answer.claims.length, 0);
+  });
+
   it('detects long synthesis questions', () => {
     assert.equal(isLongSynthesisQuestion('total my lunch spending'), true);
     assert.equal(isLongSynthesisQuestion('tổng chi ăn trưa'), true);
@@ -218,6 +239,31 @@ describe('answer assembly, corpus QA, and fail-closed verifier', () => {
     assert.doesNotMatch(answer.text, /null/i);
   });
 
+  it('sums explicitly stated amounts locally and cites every source', async () => {
+    const corpus = await createCorpus();
+    assert.equal(isAggregateQuestion('total my lunch spending'), true);
+    assert.equal(isAggregateQuestion('what is the wifi password'), false);
+    const res = await buildAnswer('total my lunch spending', corpus, 0.28);
+    assert.equal(res.notFound, false);
+    assert.match(res.text, /110[.,]000 VND/);
+    assert.match(res.text, /(45[.,]000 VND \+ 65[.,]000 VND)|(65[.,]000 VND \+ 45[.,]000 VND)/);
+    assert.deepEqual(res.sources.map((s) => s.id).sort(), ['cap_lunch1', 'cap_lunch2']);
+    assert.equal(res.claims.length, 2);
+    assert.ok(res.claims.every((c) => c.verified));
+    assert.equal(res.inferenceSource, 'SIMULATED');
+    assert.equal(res.callMode, 'LOCAL_LOOKUP');
+    assert.equal(captureAmount(corpus.find((c) => c.id === 'cap_wifi')!), null);
+  });
+
+  it('fails closed when long synthesis has no cloud service', async () => {
+    const corpus = await createCorpus();
+    const res = await buildAnswer('summarize all my receipts and compare them', corpus, 0);
+    assert.equal(res.notFound, true);
+    assert.ok(res.error?.startsWith('CLOUD_SYNTHESIS_FAILED'));
+    assert.equal(res.claims.length, 0);
+    assert.ok(!/45[.,]000 VND/.test(res.text));
+  });
+
   it('refuses long synthesis offline instead of returning a stitched SIMULATED list', async () => {
     const corpus = await createCorpus();
     const prevDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
@@ -226,7 +272,8 @@ describe('answer assembly, corpus QA, and fail-closed verifier', () => {
       configurable: true,
     });
     try {
-      const res = await buildAnswer('total my lunch spending', corpus, 0.28);
+      // A non-aggregate synthesis has no arithmetic path, so it must refuse.
+      const res = await buildAnswer('compare all my receipts', corpus, 0.28);
       assert.equal(res.notFound, true);
       assert.equal(res.error, 'OFFLINE_SYNTHESIS_REQUIRES_CONNECTION');
       assert.equal(res.claims.length, 0);
@@ -301,7 +348,14 @@ describe('forgetting proposals, trash purge, and auto F4 protection', () => {
       0.86,
       proposals.filter((p) => p.captureId === 'cap_dup_new').map((p) => ({ ...p, decided: 'keep' as const })),
     );
-    assert.equal(afterKeep.some((p) => p.captureId === 'cap_dup_new'), false);
+    // A decided proposal must not hide a still-present duplicate pair: F1 is
+    // advisory and the owner stays in control of the trash decision.
+    assert.equal(afterKeep.some((p) => p.captureId === 'cap_dup_new'), true);
+    const undecided = proposals.filter((p) => p.captureId === 'cap_dup_new');
+    assert.equal(
+      scanForProposals([olderDup, newerDup], 0.86, undecided).some((p) => p.captureId === 'cap_dup_new'),
+      false,
+    );
 
     const beforeExpiry = purgeExpiredTrash([trashed, expired], Date.now() + 10 * 86_400_000);
     assert.equal(beforeExpiry.purged.length, 0);
@@ -310,6 +364,55 @@ describe('forgetting proposals, trash purge, and auto F4 protection', () => {
     const afterExpiry = purgeExpiredTrash([trashed, expired], Date.now() + 31 * 86_400_000);
     assert.equal(afterExpiry.purged.map((c) => c.id).includes('cap_dup_old'), true);
     assert.equal(afterExpiry.active.map((c) => c.id).includes('cap_exp'), true);
+  });
+
+  it('answers duplicate questions locally with both pair captures cited', async () => {
+    const vec = await embed('Portrait photo of a man in a blue shirt');
+    const older = await makeCapture({
+      id: 'cap_portrait_old',
+      type: 'photo',
+      summary: 'Portrait photo of a man wearing a blue shirt.',
+      entities: ['portrait', 'blue shirt'],
+      capturedAt: '2026-11-20T10:00:00.000Z',
+      embedding: vec,
+    });
+    const newer = await makeCapture({
+      id: 'cap_portrait_new',
+      type: 'photo',
+      summary: 'Portrait photo of a man wearing a blue shirt.',
+      entities: ['portrait', 'blue shirt'],
+      capturedAt: '2026-11-21T10:00:00.000Z',
+      embedding: vec,
+    });
+    assert.equal(isDuplicateQuestion('duplicate photos'), true);
+    assert.equal(isDuplicateQuestion('ảnh trùng'), true);
+    assert.equal(isDuplicateQuestion('wifi password'), false);
+    const result = buildDuplicateAnswer([older, newer], 'en');
+    assert.ok(result);
+    assert.equal(result.notFound, false);
+    assert.deepEqual(result.sources.map((s) => s.id).sort(), ['cap_portrait_new', 'cap_portrait_old']);
+    assert.equal(result.claims.length, 1);
+    assert.equal(result.inferenceSource, 'SIMULATED');
+    assert.equal(result.callMode, 'LOCAL_LOOKUP');
+    const viaBuild = await buildAnswer('duplicate photos', [older, newer], 0.1);
+    assert.equal(viaBuild.notFound, false);
+    assert.equal(viaBuild.sources.length, 2);
+    assert.equal(buildDuplicateAnswer([older], 'en'), null);
+  });
+
+  it('marks only undecided expiry proposals as pending review', () => {
+    const id = 'cap_otp_review';
+    assert.equal(hasPendingExpiryReview(id, []), false);
+    const proposal = {
+      id: 'prop_otp',
+      captureId: id,
+      reason: 'expired' as const,
+      evidence: 'expired',
+      createdAt: '2026-11-01T00:00:00.000Z',
+    };
+    assert.equal(hasPendingExpiryReview(id, [proposal]), true);
+    assert.equal(hasPendingExpiryReview(id, [{ ...proposal, decided: 'keep' as const }]), false);
+    assert.equal(hasPendingExpiryReview('other', [proposal]), false);
   });
 
   it('auto-detects F4 protection reasons for health, identity, and people photos', () => {
@@ -422,6 +525,15 @@ describe('auto-tagging and JPEG EXIF parser', () => {
     assert.equal(d.getFullYear(), 2026);
     assert.equal(d.getMonth(), 10); // November
     assert.equal(d.getDate(), 18);
+
+    // An unset camera clock writes 2000:01:01 — reject it so the file
+    // timestamp fallback is used instead.
+    const sentinel = new Uint8Array(buf.slice(0, end));
+    const sentinelDate = '2000:01:01 00:00:00\0';
+    for (let i = 0; i < sentinelDate.length; i++) {
+      sentinel[tiff + 44 + i] = sentinelDate.charCodeAt(i);
+    }
+    assert.equal(parseExifDateTimeOriginal(sentinel.buffer), null);
   });
 });
 

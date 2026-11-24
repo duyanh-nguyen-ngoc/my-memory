@@ -491,6 +491,21 @@ export function shouldRetryCloudFallback(error: unknown): boolean {
   return /404|not.?found|unsupported/.test(message);
 }
 
+/** Long synthesis must fail closed: no stitched local answer is evidence. */
+function longSynthesisUnavailable(
+  started: number,
+  error = 'CLOUD_SYNTHESIS_FAILED',
+): Omit<AnswerResult, 'claims' | 'sources' | 'notFound'> {
+  return {
+    text: 'NOT_FOUND',
+    inferenceSource: 'SIMULATED',
+    callMode: 'LOCAL_LOOKUP',
+    latencyMs: Math.round(performance.now() - started),
+    intent: 'long',
+    error,
+  };
+}
+
 function localAnswer(
   question: string,
   captures: CaptureRecord[],
@@ -533,7 +548,10 @@ export async function answerQuestion(
     };
   }
   const { ai } = getServices();
-  if (!ai) return localAnswer(question, captures, intent, started);
+  if (!ai) {
+    if (intent === 'long') return longSynthesisUnavailable(started);
+    return localAnswer(question, captures, intent, started);
+  }
 
   // Short intent: skip the model entirely unless Nano is ready on this device.
   if (intent === 'short' && (await probeNanoAvailability()) !== 'readily') {
@@ -577,7 +595,7 @@ export async function answerQuestion(
       if (
         intent !== 'long' ||
         settings.cloudModel === FALLBACK_CLOUD_MODEL ||
-        !isTransientAiError(primaryError)
+        !shouldRetryCloudFallback(primaryError)
       ) {
         throw primaryError;
       }
@@ -605,15 +623,18 @@ export async function answerQuestion(
     // reason is surfaced so the failure is never hidden behind a plausible answer.
     const message = error instanceof Error ? error.message : String(error);
     console.warn('[ai] live answer failed; using local fallback', message);
-    if (intent === 'long' && typeof navigator !== 'undefined' && navigator.onLine === false) {
-      return {
-        text: 'OFFLINE_SYNTHESIS_REQUIRES_CONNECTION',
-        inferenceSource: 'SIMULATED',
-        callMode: 'LOCAL_LOOKUP',
-        latencyMs: Math.round(performance.now() - started),
-        intent,
-        error: 'OFFLINE_SYNTHESIS_REQUIRES_CONNECTION',
-      };
+    if (intent === 'long') {
+      if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+        return {
+          text: 'OFFLINE_SYNTHESIS_REQUIRES_CONNECTION',
+          inferenceSource: 'SIMULATED',
+          callMode: 'LOCAL_LOOKUP',
+          latencyMs: Math.round(performance.now() - started),
+          intent,
+          error: 'OFFLINE_SYNTHESIS_REQUIRES_CONNECTION',
+        };
+      }
+      return longSynthesisUnavailable(started, `CLOUD_SYNTHESIS_FAILED: ${message}`);
     }
     return localAnswer(question, captures, intent, started, message);
   }

@@ -380,6 +380,9 @@ export default function Ask({
               <div className="grid gap-2.5 lg:grid-cols-2">
                 {answer.sources.map((capture) => {
                   const match = capture.sourceMatch?.score;
+                  // The local answer can be the summary itself; don't print it twice.
+                  const plain = (s: string) => s.trim().replace(/[.!?]+$/, '');
+                  const repeatsAnswer = plain(answer.text) === plain(capture.summary);
                   return (
                     <div
                       key={capture.id}
@@ -398,7 +401,9 @@ export default function Ask({
                           </span>
                         )}
                         <span className="min-w-0 flex-1">
-                          <span className="block truncate text-[12.5px] font-bold">{capture.summary}</span>
+                          <span className={`block truncate ${repeatsAnswer ? 'text-[11px] font-semibold text-ink3' : 'text-[12.5px] font-bold'}`}>
+                            {repeatsAnswer ? t(language, 'evidence') : capture.summary}
+                          </span>
                           <span className="mt-0.5 block text-[11px] text-ink3">
                             {new Date(capture.capturedAt).toLocaleDateString(language === 'vi' ? 'vi-VN' : 'en-US')}
                             {technical && ` · ${t(language, 'match')} ${match !== undefined ? match.toFixed(2) : '—'}`}

@@ -37,22 +37,29 @@ export function SourceBadge({
   language,
   plain = false,
   interactive = true,
+  capture = false,
 }: {
   source: InferenceSource;
   language: Language;
   plain?: boolean;
   interactive?: boolean;
+  /** Capture cards describe extraction, not an answer. */
+  capture?: boolean;
 }) {
   const [open, setOpen] = useState(false);
-  const label = plain
+  const label = capture
     ? source === 'IN_CLOUD'
-      ? t(language, 'answeredWithCloud')
-      : t(language, 'answeredHere')
-    : source === 'IN_CLOUD'
-      ? t(language, 'inCloud')
-      : source === 'SIMULATED'
-        ? t(language, 'simulated')
-        : t(language, 'onDevice');
+      ? t(language, 'processedWithCloud')
+      : t(language, 'processedHere')
+    : plain
+      ? source === 'IN_CLOUD'
+        ? t(language, 'answeredWithCloud')
+        : t(language, 'answeredHere')
+      : source === 'IN_CLOUD'
+        ? t(language, 'inCloud')
+        : source === 'SIMULATED'
+          ? t(language, 'simulated')
+          : t(language, 'onDevice');
   const hint = source === 'IN_CLOUD'
     ? t(language, 'sourceHintCloud')
     : source === 'SIMULATED'

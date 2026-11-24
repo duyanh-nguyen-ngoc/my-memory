@@ -33,6 +33,9 @@ import CaptureInspector from './CaptureInspector';
 interface Props {
   captures: CaptureRecord[];
   language: Language;
+  /** Capture ids waiting on an expiry decision — content is masked, not deleted. */
+  expiryReviewIds?: Set<string>;
+  duplicateCount?: Map<string, number>;
   onCapture: (request: ExtractionRequest) => Promise<void>;
   onOpenDetail: (capture: CaptureRecord, order?: string[]) => void;
   busy: boolean;
@@ -114,6 +117,8 @@ function readFileAsDataUrl(file: File): Promise<string> {
 export default function Memories({
   captures,
   language,
+  expiryReviewIds,
+  duplicateCount,
   onCapture,
   onOpenDetail,
   busy,
@@ -421,7 +426,10 @@ export default function Memories({
     else onOpenDetail(capture, visibleIds);
   };
 
-  const renderCaptureCard = (capture: CaptureRecord) => (
+  const renderCaptureCard = (capture: CaptureRecord) => {
+    const reviewPending = Boolean(expiryReviewIds?.has(capture.id));
+    const copies = duplicateCount?.get(capture.id) || 0;
+    return (
     <div
       key={capture.id}
       className={`group relative flex flex-col overflow-hidden rounded-2xl border border-line bg-canvas shadow-sm transition-all hover:border-line2 hover:shadow-md ${
@@ -431,10 +439,14 @@ export default function Memories({
       <button
         type="button"
         onClick={() => openCapture(capture)}
-        aria-label={capture.summary}
+        aria-label={reviewPending ? t(language, 'expiryReviewPending') : capture.summary}
         className="block w-full text-left"
       >
-        {capture.originalRef && capture.type === 'photo' ? (
+        {reviewPending ? (
+          <div className="flex aspect-[4/3] w-full items-center justify-center bg-gold-soft px-4 text-center text-[11px] font-semibold text-gold">
+            {t(language, 'expiryReviewPending')}
+          </div>
+        ) : capture.originalRef && capture.type === 'photo' ? (
           <img
             src={capture.originalRef}
             alt=""
@@ -463,9 +475,22 @@ export default function Memories({
               </span>
             )}
           </div>
-          <p className="line-clamp-2 break-words text-[14px] font-bold leading-snug">{capture.summary}</p>
-          {capture.derivedText && (
-            <p className="line-clamp-2 text-[12px] leading-snug text-ink2">{capture.derivedText}</p>
+          {reviewPending ? (
+            <p className="line-clamp-2 break-words text-[12px] font-semibold leading-snug text-gold">
+              {t(language, 'expiryReviewPending')}
+            </p>
+          ) : (
+            <>
+              <p className="line-clamp-2 break-words text-[14px] font-bold leading-snug">{capture.summary}</p>
+              {capture.derivedText && (
+                <p className="line-clamp-2 text-[12px] leading-snug text-ink2">{capture.derivedText}</p>
+              )}
+            </>
+          )}
+          {copies > 1 && (
+            <span className="inline-flex w-fit items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent">
+              {t(language, 'duplicateCopies', { n: copies })}
+            </span>
           )}
           {capture.tags && capture.tags.length > 0 && (
             <div className="flex flex-wrap gap-1">
@@ -477,7 +502,7 @@ export default function Memories({
             </div>
           )}
           <div className="mt-1 flex flex-wrap items-center gap-2">
-            <SourceBadge source={capture.inferenceSource} language={language} plain={!technical} interactive={false} />
+            <SourceBadge source={capture.inferenceSource} language={language} plain={!technical} interactive={false} capture />
             <span className="text-[11px] text-ink3">
               {new Date(capture.capturedAt).toLocaleDateString(language === 'vi' ? 'vi-VN' : 'en-US', {
                 day: 'numeric', month: 'short',
@@ -510,7 +535,8 @@ export default function Memories({
         <div className="ml-auto">{renderCardMenu(capture)}</div>
       </div>
     </div>
-  );
+    );
+  };
 
   const cardGrid = 'grid gap-3 [grid-template-columns:repeat(auto-fill,minmax(17.5rem,1fr))] items-start';
 
@@ -1131,6 +1157,7 @@ export default function Memories({
           onAskPinned={() => onAskAbout?.(inspectedCapture)}
           onUpdateTags={onUpdateTags}
           technical={technical}
+          expiryReview={Boolean(expiryReviewIds?.has(inspectedCapture.id))}
         />
       )}
       {suggestionsOpen && tagGroups.length > 0 && (

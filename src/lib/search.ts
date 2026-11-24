@@ -31,6 +31,43 @@ function questionWords(query: string): string[] {
   return rawWords(query).filter((w) => !STOPWORDS.has(w));
 }
 
+/**
+ * Words that describe a capture's media type, not its content. "duplicate
+ * photos" must never be answered by an arbitrary photo just because the word
+ * "photo" appears in the library.
+ */
+const GENERIC_TERMS = new Set([
+  'photo', 'photos', 'picture', 'pictures', 'image', 'images',
+  'note', 'notes', 'memo', 'memos', 'voice', 'audio', 'recording',
+  'capture', 'captures', 'memory', 'memories', 'thing', 'things',
+  'item', 'items', 'file', 'files',
+]);
+
+export function informativeQuestionWords(query: string): string[] {
+  return questionWords(query).filter((word) => {
+    const normalized = normalize(word);
+    return normalized.length > 2 && !GENERIC_TERMS.has(normalized);
+  });
+}
+
+/** True when at least one specific query word is actually present in a capture. */
+function hasInformativeHit(words: string[], capture: CaptureRecord): boolean {
+  const captureWords = rawWords(
+    [capture.summary, capture.entities.join(' '), (capture.tags || []).join(' '), capture.derivedText || ''].join(' '),
+  );
+  const captureSet = new Set(captureWords);
+  for (const word of words) {
+    const singular = word.length > 3 && word.endsWith('s') ? word.slice(0, -1) : word;
+    if (
+      captureSet.has(word) ||
+      captureSet.has(singular) ||
+      (word.length >= 3 && captureWords.some((cw) => cw.startsWith(word)))
+    ) return true;
+    if ((SYNONYMS[normalize(word)] || []).some((syn) => captureSet.has(syn))) return true;
+  }
+  return false;
+}
+
 function sameWordSet(a: string[], b: string[]): boolean {
   const sa = new Set(a);
   const sb = new Set(b);
@@ -89,8 +126,12 @@ export async function searchCaptures(
       return { capture, score };
     }),
   );
+  const informative = informativeQuestionWords(query);
   return results
     .filter((r) => !query.trim() || r.score >= threshold)
+    // A purely generic hit ("photo", "note", "voice") is not evidence that
+    // the capture answers the question. Require at least one specific word.
+    .filter((r) => !query.trim() || informative.length === 0 || hasInformativeHit(informative, r.capture))
     .sort((a, b) => b.score - a.score);
 }
 

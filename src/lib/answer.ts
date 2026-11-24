@@ -4,6 +4,8 @@ import { contentWords, normalize, rawWords, tokenize } from './embeddings';
 import { t } from './i18n';
 import { isLongSynthesisQuestion, searchCaptures } from './search';
 import { captureExpiry } from './expiry';
+import { tryAggregateAnswer } from './aggregate';
+import { buildDuplicateAnswer, isDuplicateQuestion } from './duplicateBrowse';
 
 export function extractNumberTokens(text: string): string[] {
   const matches = text.match(/\d+(?:[.,/:-]\d+)*/g) || [];
@@ -169,6 +171,14 @@ export async function buildAnswer(
 ): Promise<AnswerResult> {
   const language = options?.language || 'en';
   if (options?.browseTag) return buildTagBrowseAnswer(options.browseTag, captures, language);
+  if (isDuplicateQuestion(question)) {
+    const duplicates = buildDuplicateAnswer(captures, language);
+    if (duplicates) return duplicates;
+  }
+  // Local deterministic arithmetic comes before the cloud path: every amount
+  // is read from a cited capture, so the result stays verifiable and offline.
+  const aggregate = tryAggregateAnswer(question, captures, language);
+  if (aggregate) return aggregate;
   const intent = isLongSynthesisQuestion(question) ? 'long' : 'short';
   const results = await searchCaptures(question, captures, threshold);
   if (!results.length || !question.trim()) {
@@ -198,6 +208,19 @@ export async function buildAnswer(
   }
 
   const generated = await answerQuestion(question, sources, intent, { allowSensitiveCloud });
+  if (generated.error?.startsWith('CLOUD_SYNTHESIS_FAILED')) {
+    return {
+      text: t(language, 'cloudSynthesisFailed'),
+      claims: [],
+      sources: [],
+      inferenceSource: generated.inferenceSource,
+      callMode: generated.callMode ?? 'LOCAL_LOOKUP',
+      latencyMs: generated.latencyMs,
+      intent,
+      notFound: true,
+      error: generated.error,
+    };
+  }
   if (generated.error === 'OFFLINE_SYNTHESIS_REQUIRES_CONNECTION') {
     return {
       text: t(language, 'offlineSynthesisRequired'),

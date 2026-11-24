@@ -19,7 +19,10 @@ function parseExifDateString(raw: string): string | null {
   const hour = Number(match[4]);
   const minute = Number(match[5]);
   const second = Number(match[6]);
-  if (year < 1970 || year > 2100 || month < 1 || month > 12) return null;
+  // Cameras with an unset clock write 2000:01:01; a plausible capture is after
+  // 2000 and not from the future (allowing one year of clock skew).
+  const currentYear = new Date().getFullYear();
+  if (year <= 2000 || year > currentYear + 1 || month < 1 || month > 12) return null;
   const maxDay = new Date(year, month, 0).getDate();
   if (day < 1 || day > maxDay) return null;
   if (hour > 23 || minute > 59 || second > 59) return null;
@@ -135,7 +138,12 @@ export async function extractPhotoCapturedAt(file: File): Promise<string> {
   }
   if (typeof file.lastModified === 'number' && file.lastModified > 0) {
     const modified = new Date(file.lastModified);
-    if (!Number.isNaN(modified.getTime())) return modified.toISOString();
+    // Reject the same un-set-clock sentinel (2000-01-01) and future timestamps.
+    if (
+      !Number.isNaN(modified.getTime()) &&
+      modified.getFullYear() > 2000 &&
+      modified.getTime() <= Date.now() + 86_400_000
+    ) return modified.toISOString();
   }
   return new Date().toISOString();
 }

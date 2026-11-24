@@ -1952,3 +1952,101 @@ suggestions-dialog flag, and provenance hint copy that can overstate facts.
 
       Note (2026-11-24): staged diff contains only the seven source/doc files;
       no secret patterns, `.env` files or App Check debug tokens were found.
+
+## Review round 2: duplicate proposals, totals, expiry masking, demo data (2026-11-24)
+
+Scope: owner review after the quiet-UX deploy. Root causes diagnosed from code;
+owner decisions: F1 stays proposal-only but must be visible, expired captures
+are masked pending a decision, failed cloud synthesis is fail-closed.
+
+- [x] T1 F1 duplicate proposals: previously decided proposals must not hide a still-present duplicate pair; show duplicate count on the card and keep proposals visible
+      Note: `scanForProposals` now ignores decided proposals when re-evaluating
+      F1; undecided proposals still suppress a re-proposal. Memories cards show
+      the "2 copies — review in Forget" badge. Unit test updated.
+- [x] T2 Deterministic local aggregation for "total lunch spending": sum amounts from cited captures into 512,000 VND with both receipts cited, dedupe sources, no invented numbers
+      Note: new `src/lib/aggregate.ts` runs before the cloud path; only amounts
+      with explicit currency markers are summed. Verified in demo: 512,000 VND
+      with two source cards and no duplicate citation.
+- [x] T3 Cloud failure is fail-closed for long synthesis: no stitched local answer after timeout/fetch error; retry fallback model on timeout
+      Note: `answerQuestion` returns `CLOUD_SYNTHESIS_FAILED` with no claims and
+      no stitched summary when the cloud call fails or AI is unavailable;
+      offline path unchanged. Retry decision now uses
+      `shouldRetryCloudFallback` (timeouts included). Two unit tests.
+- [x] T4 Mask content of captures with an undecided F2 expiry proposal in timeline/detail/Ask; unmask after a Keep decision; never mutate the original
+      Note: `hasPendingExpiryReview` helper; timeline card, detail sheet,
+      inspector and Ask corpus/suggestions hide masked content; copy/ask/cloud
+      re-extract actions are disabled while masked. Display-only — originals
+      and derived records are untouched. Verified in browser: OTP 849201 not
+      visible while in review.
+- [x] T5 Distinct capturedAt for all nine demo seed captures
+      Note: per-item `offsetMinutes` (0/1/37/113/211/277/349/463/521) produce
+      distinct timestamps; browser shows nine separate days.
+- [x] T6 Real (synthetic) demo images for photo capture cards
+      Note: image generation was unavailable (no credits), so four small local
+      SVG illustrations were created in `public/demo/` and wired into the
+      photo seed items. They are synthetic sample images, not photographs;
+      all render and load in the browser.
+- [x] T7 Keep counter shows 2 after one click: dedupe proposals / correct counter semantics
+      Note: render-time proposal dedupe by id in `App.tsx`; browser verified one
+      Keep on the expired proposal increments "Kept safe" by one.
+- [x] T8 +Photo button unresponsive in test browser: verify and fix file-input path
+      Note: no code change needed. Playwright sees the file chooser open when a
+      handler is attached; the earlier "no response" was a headless test setup
+      without a `filechooser` listener. Verified at 375px.
+- [x] T9 SourceBadge uses "Processed on device" wording on capture cards (not "Answered")
+      Note: new `capture` prop and EN/VI keys; interactive answer badges and
+      the one-line hint are unchanged.
+- [x] T10 Docs: plan marks, DESIGN note, VERIFICATION row; full verification pass
+      Note: typecheck, lint, 42/42 tests, build
+      (`index-Vg7WBNz3.js`), 12/12 headless Chromium checks at 1440px/375px.
+
+## Deploy: review round 2 fixes (2026-11-24)
+
+- [x] Deploy the current `dist/` build (`index-Vg7WBNz3.js`) to Firebase
+      Hosting for `my-memory-hybrid-2026` and verify the live URL serves the
+      new assets.
+
+      Note (2026-11-24): Hosting release completed. A cache-busted live HTML
+      request serves `index-Vg7WBNz3.js` and `index-6kKqwlW5.css`; the hashed
+      JS, all four `/demo/*.svg` images and `/sw.js` return HTTP 200. Source
+      remains uncommitted per owner workflow.
+
+## Review round 3: relevance gate, duplicate answers, EXIF sanity (2026-11-24)
+
+Scope: asking "duplicate photos" returned an unrelated portrait capture, quoted
+its summary twice, and showed a 1/1/2000 timestamp.
+
+- [x] T1 Relevance gate: a single generic word (photo/note/voice) must not qualify an unrelated capture; informative query words must match
+      Note: `search.ts` defines GENERIC_TERMS and requires at least one specific
+      query word (direct/singular/prefix/synonym) to be present in the capture.
+      Verified: "duplicate photos" no longer cites a portrait; "blue shirt
+      photo" and "wifi" still work; bare "photos" returns Not found.
+- [x] T2 Answer "duplicate" questions locally from the F1 scan, with cited pairs — no model call
+      Note: new `src/lib/duplicateBrowse.ts` reuses `scanForProposals` and cites
+      both captures of every pair. App routes duplicate questions to the whole
+      library. Browser: "duplicate photos" returns the two lunch receipts with
+      a "1 duplicate pair(s) found" answer.
+- [x] T3 Ask evidence card must not repeat the summary when it is already the answer text
+      Note: punctuation-normalized comparison in `Ask.tsx`; card shows "Evidence"
+      instead of repeating the answer (verified with "wifi").
+- [x] T4 Reject EXIF timestamps with year <= 2000 or in the future; fall back to file.lastModified
+      Note: `exif.ts` rejects the 2000:01:01 unset-clock sentinel both in EXIF
+      and in `file.lastModified`; unit test added.
+- [x] T5 Docs marks + full verification
+      Note: typecheck, lint, 44/44 tests, build (`index-DiIlk-aj.js`), 6/6
+      headless Chromium checks at 1440px.
+
+## Deploy & commit: review round 3 (2026-11-24)
+
+- [x] Deploy the current `dist/` build (`index-DiIlk-aj.js`) to Firebase
+      Hosting for `my-memory-hybrid-2026` and verify the live URL serves the
+      new assets.
+
+      Note (2026-11-24): Hosting release completed. A cache-busted live HTML
+      request serves `index-DiIlk-aj.js` and `index-6kKqwlW5.css`; the hashed
+      JS and `/sw.js` return HTTP 200.
+- [x] Commit all review-round-3 changes with a descriptive message; check no
+      `.env`, credentials or debug tokens are staged.
+
+      Note (2026-11-24): staged diff contains only source/docs/tests/SVG demo
+      images; no secret patterns, `.env` files or App Check debug tokens found.

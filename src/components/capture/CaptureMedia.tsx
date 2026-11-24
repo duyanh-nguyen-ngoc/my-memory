@@ -8,6 +8,8 @@ interface Props {
   language: Language;
   onExpand?: () => void;
   fit?: 'cover' | 'contain';
+  /** Hide original media while an expiry decision is pending (display only). */
+  masked?: boolean;
 }
 
 const TYPE_STYLE = {
@@ -16,8 +18,20 @@ const TYPE_STYLE = {
   note: 'bg-gold-soft text-gold',
 };
 
-export default function CaptureMedia({ capture, language, onExpand, fit = 'cover' }: Props) {
+function imageClassForMask(fit: 'cover' | 'contain'): string {
+  return fit === 'cover' ? 'aspect-[4/3] w-full' : 'max-h-[60dvh] w-full';
+}
+
+export default function CaptureMedia({ capture, language, onExpand, fit = 'cover', masked = false }: Props) {
   const audioUrl = useCaptureAudioUrl(capture);
+  if (masked) {
+    return (
+      <div className={`flex h-40 flex-col items-center justify-center gap-2 rounded-2xl border border-gold/30 bg-gold-soft px-4 text-center ${imageClassForMask(fit)}`}>
+        <Image size={32} className="text-gold" />
+        <p className="text-[11px] font-semibold text-gold">{t(language, 'expiryReviewPending')}</p>
+      </div>
+    );
+  }
   const imageClass =
     fit === 'contain'
       ? 'max-h-[60dvh] w-full bg-surface2 object-contain'

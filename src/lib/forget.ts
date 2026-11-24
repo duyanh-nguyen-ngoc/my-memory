@@ -28,7 +28,10 @@ export function scanForProposals(
   const candidates = captures.filter(
     (c) => c.retentionState === 'active' && !c.protectedReason,
   );
-  const already = new Set(existing.map((p) => p.captureId));
+  // A decided proposal must not hide a duplicate pair that is still present.
+  // Keeping a capture is feedback, not a permanent exemption: the F1 rule is
+  // re-evaluated on the next scan for captures that remain in the library.
+  const already = new Set(existing.filter((p) => !p.decided).map((p) => p.captureId));
   const proposals: ForgetProposal[] = [];
 
   for (const capture of candidates) {
@@ -102,6 +105,23 @@ export function applyDecision(
     return { ...capture, retentionState: 'active' };
   }
   return moveToTrash(capture, retentionDays, decision === 'manual' ? 'manual' : 'proposal');
+}
+
+/**
+ * A capture with an undecided expiry proposal is in review: its content stays
+ * on the device unchanged, but the UI hides the derived text until the owner
+ * decides. This is display masking only — never a mutation or deletion.
+ */
+export function hasPendingExpiryReview(
+  captureId: string,
+  proposals: ForgetProposal[],
+): boolean {
+  return proposals.some(
+    (proposal) =>
+      proposal.captureId === captureId &&
+      proposal.reason === 'expired' &&
+      !proposal.decided,
+  );
 }
 
 export function purgeExpiredTrash(

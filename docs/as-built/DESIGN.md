@@ -286,6 +286,49 @@ Possible follow-up (not implemented): `public/sw.js` now fetches every asset
 with no timeout before falling back to the cache. A fetch timeout or
 cache-first handling for hashed `/assets/*` would help slow connections.
 
+### Review round 2: duplicate F1, local totals, expiry masking (2026-11-24)
+
+Owner review after the quiet-UX deploy produced three behaviour changes:
+
+- **F1 stays human-controlled.** A capture already decided "keep" is still
+  re-evaluated when the duplicate pair remains in the library; only an
+  undecided proposal suppresses a fresh scan. Timeline cards show a
+  "2 copies — review in Forget" badge. Nothing is auto-deleted.
+- **Spending totals are local arithmetic, not cloud synthesis.** Questions like
+  "total my lunch spending" are answered by `src/lib/aggregate.ts` before any
+  model call: only numbers explicitly marked with a currency in a cited capture
+  are summed, and every contributing capture is listed as a source. The result
+  is labelled `SIMULATED` / `LOCAL_LOOKUP`. If no amount is stated, the answer
+  fails closed. This is distinct from cross-capture *synthesis*, which still
+  uses `ONLY_IN_CLOUD`.
+- **Expiry review masks content without mutating it.** A capture with an
+  undecided F2 "expired" proposal hides its summary, derived text, original
+  media preview and Ask citations in the UI; copy and cloud re-extract actions
+  are disabled. Keeping it in Forget reveals everything again. The original
+  blob and its derived record are never changed by this display rule.
+- Long-synthesis failures (timeout, fetch error, no AI configured) now return a
+  refusal with an error code and no claims; the earlier stitched local summary
+  is gone. Timeout also retries the faster fallback model.
+
+### Review round 3: question relevance & duplicate answers (2026-11-24)
+
+Owner review found that asking "duplicate photos" cited an unrelated portrait
+because the single word "photo" was enough to clear the retrieval threshold.
+
+- Retrieval now requires at least one **specific** query word (not a generic
+  media term such as photo/note/voice/capture) to be present in the capture.
+  A capture that matches only a generic word is dropped; when no specific
+  words exist at all the answer fails closed with "Not found".
+- Questions about duplicates ("duplicate photos", "ảnh trùng") are a local
+  lookup like tag browsing: the existing F1 scan supplies the pairs and both
+  captures are cited. No model call, no cloud. The result is labelled
+  `SIMULATED` / `LOCAL_LOOKUP` and points to the Forget review queue.
+- The Ask evidence card no longer repeats a summary that is already the
+  answer text (it shows the "Evidence" label instead).
+- EXIF `DateTimeOriginal` with year ≤ 2000 (unset camera clock) or in the
+  future is rejected; `file.lastModified` with the same sentinel is also
+  rejected, falling back to the current time.
+
 Prototype elements that are deliberately not implemented: GPS/camera EXIF
 fields, an Ask microphone, invented confidence or neural-index badges,
 encrypted-trash wording, bulk Empty Trash, invented structured fields,

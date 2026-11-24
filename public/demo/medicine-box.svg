@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480" role="img" aria-label="Synthetic demo medicine box">
+  <rect width="360" height="480" fill="#dedad2"/>
+  <path d="M70 90 L290 110 L280 390 L60 370 Z" fill="#fafafa" stroke="#bbb"/>
+  <path d="M70 90 L100 70 L320 90 L290 110 Z" fill="#e0e8e0" stroke="#bbb"/>
+  <path d="M290 110 L320 90 L310 370 L280 390 Z" fill="#d2ddd2" stroke="#bbb"/>
+  <text x="180" y="180" text-anchor="middle" font-family="sans-serif" font-size="20" font-weight="bold" fill="#2d6a4f">PARACETAMOL</text>
+  <text x="180" y="210" text-anchor="middle" font-family="monospace" font-size="16" fill="#444">500mg</text>
+  <rect x="95" y="240" width="170" height="44" rx="4" fill="#e8f0e8"/>
+  <text x="180" y="269" text-anchor="middle" font-family="monospace" font-size="14" fill="#333">EXP 03/2027</text>
+  <text x="180" y="330" text-anchor="middle" font-family="monospace" font-size="10" fill="#888">BATCH VN-992 · DEMO</text>
+  <text x="180" y="430" text-anchor="middle" font-family="monospace" font-size="11" fill="#777">DEMO DATA — NOT REAL MEDICINE</text>
+</svg>

@@ -47,8 +47,9 @@ import {
   setUserMeta,
 } from './lib/store';
 import { buildAnswer } from './lib/answer';
+import { isDuplicateQuestion } from './lib/duplicateBrowse';
 import { tagBrowseTarget } from './lib/search';
-import { applyDecision, moveToTrash, purgeExpiredTrash, scanForProposals } from './lib/forget';
+import { applyDecision, hasPendingExpiryReview, moveToTrash, purgeExpiredTrash, scanForProposals } from './lib/forget';
 import { computeTagGroups, rebuildSearchText } from './lib/tags';
 import { filterByTags, toggleTagSelection } from './lib/tagOptions';
 import { t } from './lib/i18n';
@@ -476,11 +477,15 @@ export default function App() {
   };
 
   const handleAsk = async (question: string, captureId?: string, tagsOverride?: string[]) => {
+    // Captures waiting on an expiry decision are not quotable until reviewed.
+    const quotableCaptures = captures.filter(
+      (c) => !hasPendingExpiryReview(c.id, proposals),
+    );
     const scopeTags = tagsOverride !== undefined ? tagsOverride : activeTags;
-    const scopedCaptures = filterByTags(captures, scopeTags);
+    const scopedCaptures = filterByTags(quotableCaptures, scopeTags);
     const inScopeIds = new Set(scopedCaptures.map((c) => c.id));
     const targetCapture = captureId
-      ? captures.find((c) => c.id === captureId && c.retentionState !== 'trashed' && inScopeIds.has(c.id))
+      ? quotableCaptures.find((c) => c.id === captureId && c.retentionState !== 'trashed' && inScopeIds.has(c.id))
       : undefined;
     const answerOptions = {
       language,
@@ -491,14 +496,16 @@ export default function App() {
     // A question that only names a tag ("What do I have about Casanos?") is a
     // local lookup of that tag: no retrieval threshold, no model call.
     const knownTags = Array.from(
-      new Set(captures.filter((c) => c.retentionState !== 'trashed').flatMap((c) => c.tags || [])),
+      new Set(quotableCaptures.filter((c) => c.retentionState !== 'trashed').flatMap((c) => c.tags || [])),
     );
     const browseTag = captureId ? null : tagBrowseTarget(question, knownTags);
-    const result = captureId
-      ? await buildAnswer(question, targetCapture ? [targetCapture] : [], 0, answerOptions)
-      : browseTag
-        ? await buildAnswer(question, captures, 0, { ...answerOptions, browseTag })
-        : await buildAnswer(question, scopedCaptures, settings.retrievalThreshold, answerOptions);
+    const result = isDuplicateQuestion(question)
+      ? await buildAnswer(question, quotableCaptures, 0, answerOptions)
+      : captureId
+        ? await buildAnswer(question, targetCapture ? [targetCapture] : [], 0, answerOptions)
+        : browseTag
+          ? await buildAnswer(question, quotableCaptures, 0, { ...answerOptions, browseTag })
+          : await buildAnswer(question, scopedCaptures, settings.retrievalThreshold, answerOptions);
     if (result.sources.length) {
       // Persist match provenance in the background; the answer must not wait on IndexedDB.
       void Promise.all(
@@ -934,9 +941,22 @@ export default function App() {
     );
   }
 
-  const pendingCount = proposals.filter((p) => !p.decided).length;
+  // IndexedDB is keyed by id, but a scan can briefly be appended twice across
+  // concurrent loads/captures. Count decisions by id so one Keep is one Keep.
+  const uniqueProposals = Array.from(new Map(proposals.map((p) => [p.id, p])).values());
+  const pendingCount = uniqueProposals.filter((p) => !p.decided).length;
   const trashCount = captures.filter((capture) => capture.retentionState === 'trashed').length;
   const activeCaptures = captures.filter((capture) => capture.retentionState !== 'trashed');
+  const expiryReviewIds = new Set(
+    proposals.filter((p) => p.reason === 'expired' && !p.decided).map((p) => p.captureId),
+  );
+  const duplicateCount = new Map<string, number>();
+  for (const p of proposals.filter((p) => p.reason === 'duplicate')) {
+    duplicateCount.set(p.captureId, (duplicateCount.get(p.captureId) || 1) + 1);
+    if (p.relatedCaptureId) {
+      duplicateCount.set(p.relatedCaptureId, (duplicateCount.get(p.relatedCaptureId) || 1) + 1);
+    }
+  }
   const selected = activeCaptures.find((capture) => capture.id === selectedId) || null;
   const inspected = activeCaptures.find((capture) => capture.id === inspectedId) || null;
   const askTagCounts = new Map<string, number>();
@@ -1043,6 +1063,8 @@ export default function App() {
           <Memories
             captures={captures}
             language={language}
+            expiryReviewIds={expiryReviewIds}
+            duplicateCount={duplicateCount}
             onCapture={handleCapture}
             onOpenDetail={openDetail}
             onAskAbout={askAbout}
@@ -1087,7 +1109,7 @@ export default function App() {
             onOpenDetail={(capture) => openDetail(capture)}
             onQuickCapture={handleQuickCapture}
             busy={busy}
-            captures={captures}
+            captures={captures.filter((c) => !expiryReviewIds.has(c.id))}
             tags={askTags}
             activeTags={activeTags}
             onActiveTagsChange={setActiveTags}
@@ -1106,7 +1128,7 @@ export default function App() {
         )}
         {tab === 'forget' && (
           <Forget
-            proposals={proposals}
+            proposals={uniqueProposals}
             captures={captures}
             language={language}
             onDecide={handleDecide}
@@ -1149,6 +1171,7 @@ export default function App() {
       {selected && (
         <DetailSheet
           capture={selected}
+          expiryReview={expiryReviewIds.has(selected.id)}
           order={detailOrder}
           onNavigate={(id) => {
             setReExtractError(null);

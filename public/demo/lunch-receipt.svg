@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 360 480" role="img" aria-label="Synthetic demo lunch receipt">
+  <rect width="360" height="480" fill="#efe9dd"/>
+  <rect x="28" y="20" width="304" height="440" rx="4" fill="#fffdf7" stroke="#d8d0bf"/>
+  <text x="180" y="72" text-anchor="middle" font-family="monospace" font-size="22" font-weight="bold" fill="#333">HOA DON</text>
+  <text x="180" y="94" text-anchor="middle" font-family="monospace" font-size="11" fill="#777">LUNCH RECEIPT · SAMPLE</text>
+  <line x1="55" y1="112" x2="305" y2="112" stroke="#ccc"/>
+  <text x="55" y="145" font-family="monospace" font-size="13" fill="#444">Com ga      1x   85,000</text>
+  <text x="55" y="172" font-family="monospace" font-size="13" fill="#444">Goi cuon    1x   60,000</text>
+  <text x="55" y="199" font-family="monospace" font-size="13" fill="#444">Tra da      1x   15,000</text>
+  <text x="55" y="226" font-family="monospace" font-size="13" fill="#444">VAT 7%          18,200</text>
+  <line x1="55" y1="248" x2="305" y2="248" stroke="#ccc"/>
+  <text x="55" y="285" font-family="monospace" font-size="16" font-weight="bold" fill="#222">Tong cong</text>
+  <text x="305" y="285" text-anchor="end" font-family="monospace" font-size="18" font-weight="bold" fill="#222">256,000 VND</text>
+  <text x="180" y="340" text-anchor="middle" font-family="monospace" font-size="10" fill="#999">DEMO DATA — NOT A REAL RECEIPT</text>
+  <g fill="#c9c1ae">
+    <circle cx="60" cy="410" r="2"/><circle cx="90" cy="410" r="2"/><circle cx="120" cy="410" r="2"/>
+    <circle cx="150" cy="410" r="2"/><circle cx="180" cy="410" r="2"/><circle cx="210" cy="410" r="2"/>
+  </g>
+</svg>

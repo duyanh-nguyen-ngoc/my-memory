@@ -45,6 +45,8 @@ function typeLabel(language: Language, type: CaptureType): string {
 
 interface Props {
   capture: CaptureRecord;
+  /** Hide derived content while the capture awaits an expiry decision. */
+  expiryReview?: boolean;
   order?: string[];
   onNavigate?: (id: string) => void;
   language: Language;
@@ -70,6 +72,7 @@ interface ContentProps extends Omit<Props, 'order' | 'onNavigate' | 'onClose' | 
 
 function DetailContent({
   capture,
+  expiryReview = false,
   language,
   onAskAbout,
   onUpdateTags,
@@ -141,19 +144,27 @@ function DetailContent({
           capture={capture}
           language={language}
           fit="contain"
+          masked={expiryReview}
           onExpand={capture.originalRef && capture.type === 'photo' ? () => setLightboxOpen(true) : undefined}
         />
       </div>
 
       <div className="space-y-3">
-        <CaptureFacts
-          capture={capture}
-          language={language}
-          onUpdateTags={onUpdateTags}
-          showProtected={false}
-        />
+        {expiryReview && (
+          <p role="status" className="rounded-xl border border-gold/30 bg-gold-soft px-3 py-2 text-[11.5px] font-semibold text-gold">
+            {t(language, 'expiryReviewPending')}
+          </p>
+        )}
+        {!expiryReview && (
+          <CaptureFacts
+            capture={capture}
+            language={language}
+            onUpdateTags={onUpdateTags}
+            showProtected={false}
+          />
+        )}
 
-        {canCloudExtract &&
+        {!expiryReview && canCloudExtract &&
           onReExtractCloud &&
           capture.inferenceSource !== 'IN_CLOUD' &&
           (capture.type === 'photo'
@@ -254,12 +265,13 @@ function DetailContent({
           )}
         </div>
 
+        {!expiryReview && (
         <div className="rounded-2xl border border-accent/20 bg-accent-soft/40 p-4">
           <h3 className="flex items-center gap-1.5 text-[13px] font-bold">
             <ArrowUpRight size={15} className="text-accent" /> {t(language, 'askAbout')}
           </h3>
           <div className="mt-3 flex flex-wrap gap-1.5">
-            {askSuggestions(language, capture).map((suggestion) => (
+            {(expiryReview ? [] : askSuggestions(language, capture)).map((suggestion) => (
               <button
                 key={suggestion}
                 type="button"
@@ -291,6 +303,7 @@ function DetailContent({
             </button>
           </form>
         </div>
+        )}
       </div>
 
       {confirmTrash && onManualTrash && (
@@ -324,6 +337,7 @@ function DetailContent({
 
 export default function DetailSheet({
   capture,
+  expiryReview = false,
   order = [],
   onNavigate,
   language,
@@ -383,6 +397,7 @@ export default function DetailSheet({
   }, [capture.id, confirmTrash, lightboxOpen, modalPaused, onNavigate, order]);
 
   const copyDetails = () => {
+    if (expiryReview) return;
     void navigator.clipboard
       ?.writeText(buildCopyText(capture))
       .then(() => onToast?.(t(language, 'copied')))
@@ -438,7 +453,7 @@ export default function DetailSheet({
               <span className="text-[13px] font-bold">
                 {technical ? t(language, 'memoryNumber', { n: capture.id.slice(-4) }) : t(language, 'savedCapture', { type: typeLabel(language, capture.type) })}
               </span>
-              <SourceBadge source={capture.inferenceSource} language={language} plain={!technical} />
+              <SourceBadge source={capture.inferenceSource} language={language} plain={!technical} capture />
             </div>
           </div>
         </div>
@@ -447,6 +462,7 @@ export default function DetailSheet({
           <DetailContent
             key={capture.id}
             capture={capture}
+            expiryReview={expiryReview}
             language={language}
             onAskAbout={onAskAbout}
             onUpdateTags={onUpdateTags}
@@ -473,20 +489,24 @@ export default function DetailSheet({
                 <Trash2 size={14} /> {t(language, 'moveToTrash')}
               </button>
             )}
-            <button
-              type="button"
-              onClick={copyDetails}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-canvas px-4 text-[12px] font-bold text-ink2"
-            >
-              <Copy size={14} /> {t(language, 'copyDetails')}
-            </button>
-            <button
-              type="button"
-              onClick={() => onAskAbout(capture)}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-canvas px-4 text-[12px] font-bold text-ink2"
-            >
-              <ArrowUpRight size={14} /> {t(language, 'askAbout')}
-            </button>
+            {!expiryReview && (
+              <>
+                <button
+                  type="button"
+                  onClick={copyDetails}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-canvas px-4 text-[12px] font-bold text-ink2"
+                >
+                  <Copy size={14} /> {t(language, 'copyDetails')}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onAskAbout(capture)}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-canvas px-4 text-[12px] font-bold text-ink2"
+                >
+                  <ArrowUpRight size={14} /> {t(language, 'askAbout')}
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={onClose}
@@ -497,21 +517,25 @@ export default function DetailSheet({
           </div>
 
           <div className="space-y-2 lg:hidden">
-            <button
-              type="button"
-              onClick={() => onAskAbout(capture)}
-              className="flex w-full min-h-11 items-center justify-center gap-2 rounded-full bg-accent py-3 text-[13px] font-bold text-white shadow-md active:scale-[0.98]"
-            >
-              {t(language, 'askAbout')} <ArrowUpRight size={16} />
-            </button>
-            <div className="flex gap-2">
+            {!expiryReview && (
               <button
                 type="button"
-                onClick={copyDetails}
-                className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-line bg-surface2 px-3 py-2 text-[11.5px] font-bold text-ink2 hover:border-accent"
+                onClick={() => onAskAbout(capture)}
+                className="flex w-full min-h-11 items-center justify-center gap-2 rounded-full bg-accent py-3 text-[13px] font-bold text-white shadow-md active:scale-[0.98]"
               >
-                <Copy size={13} /> {t(language, 'copyDetails')}
+                {t(language, 'askAbout')} <ArrowUpRight size={16} />
               </button>
+            )}
+            <div className="flex gap-2">
+              {!expiryReview && (
+                <button
+                  type="button"
+                  onClick={copyDetails}
+                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-line bg-surface2 px-3 py-2 text-[11.5px] font-bold text-ink2 hover:border-accent"
+                >
+                  <Copy size={13} /> {t(language, 'copyDetails')}
+                </button>
+              )}
               {onManualTrash && !confirmTrash && (
                 <button
                   type="button"

@@ -13,6 +13,7 @@ interface Props {
   onAskPinned: () => void;
   onUpdateTags?: (capture: CaptureRecord, nextTags: string[]) => Promise<void> | void;
   technical?: boolean;
+  expiryReview?: boolean;
 }
 
 export default function CaptureInspector({
@@ -23,6 +24,7 @@ export default function CaptureInspector({
   onAskPinned,
   onUpdateTags,
   technical = false,
+  expiryReview = false,
 }: Props) {
   return (
     <aside
@@ -34,15 +36,17 @@ export default function CaptureInspector({
           <span className="h-2 w-2 animate-pulse-dot rounded-full bg-accent" />
           {t(language, 'selected')}
         </span>
-        <SourceBadge source={capture.inferenceSource} language={language} plain={!technical} />
+        <SourceBadge source={capture.inferenceSource} language={language} plain={!technical} capture />
       </div>
       <div>
-        <h2 className="font-serif text-[20px] font-bold leading-snug">{capture.summary}</h2>
+        <h2 className="font-serif text-[20px] font-bold leading-snug">
+          {expiryReview ? t(language, 'expiryReviewPending') : capture.summary}
+        </h2>
         <p className="mt-1 text-[11px] text-ink3">
           {new Date(capture.capturedAt).toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US')}
         </p>
       </div>
-      <CaptureMedia capture={capture} language={language} onExpand={onExpand} />
+      <CaptureMedia capture={capture} language={language} onExpand={onExpand} masked={expiryReview} />
       <button
         type="button"
         onClick={onExpand}
@@ -50,7 +54,7 @@ export default function CaptureInspector({
       >
         {t(language, 'openFullView')}
       </button>
-      <CaptureFacts capture={capture} language={language} onUpdateTags={onUpdateTags} />
+      {!expiryReview && <CaptureFacts capture={capture} language={language} onUpdateTags={onUpdateTags} />}
       <CaptureAskBox language={language} onAsk={onAskAbout} capture={capture} />
       <button
         type="button"

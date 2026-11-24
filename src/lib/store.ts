@@ -188,6 +188,8 @@ interface SeedItem {
   language: Language;
   daysAgo: number;
   offsetMinutes?: number;
+  /** Synthetic local demo image — never a real capture. */
+  originalRef?: string;
   derivedText?: string;
   protectedReason?: string;
   demo?: boolean;
@@ -203,6 +205,7 @@ const SEED_ITEMS: SeedItem[] = [
     language: 'vi',
     daysAgo: 0,
     offsetMinutes: 1,
+    originalRef: '/demo/lunch-receipt.svg',
     derivedText: 'Hoa don bua trua. Tong cong 256,000 VND. VAT 7%.',
   },
   {
@@ -214,6 +217,7 @@ const SEED_ITEMS: SeedItem[] = [
     language: 'vi',
     daysAgo: 0,
     offsetMinutes: 0,
+    originalRef: '/demo/lunch-receipt.svg',
     derivedText: 'Hoa don bua trua. Tong cong 256,000 VND. VAT 7%.',
   },
   {
@@ -224,6 +228,8 @@ const SEED_ITEMS: SeedItem[] = [
     expiryDate: '2027-03',
     language: 'vi',
     daysAgo: 5,
+    offsetMinutes: 211,
+    originalRef: '/demo/medicine-box.svg',
     derivedText: 'Exp: 03/2027. Batch VN-992. Paracetamol 500mg. Uong sau bua toi.',
     protectedReason: 'Only photo of a prescription; health information; unreadably blurry.',
   },
@@ -235,6 +241,8 @@ const SEED_ITEMS: SeedItem[] = [
     expiryDate: null,
     language: 'en',
     daysAgo: 2,
+    offsetMinutes: 277,
+    originalRef: '/demo/cafe-menu.svg',
     derivedText: 'Chicken soup 30K. Spring roll 60K. Egg coffee 45K.',
   },
   {
@@ -245,6 +253,7 @@ const SEED_ITEMS: SeedItem[] = [
     expiryDate: null,
     language: 'en',
     daysAgo: 1,
+    offsetMinutes: 37,
     derivedText: 'Remember to buy medicine for mum. The blue box, after dinner. Buy before this weekend.',
   },
   {
@@ -255,6 +264,7 @@ const SEED_ITEMS: SeedItem[] = [
     expiryDate: null,
     language: 'en',
     daysAgo: 1,
+    offsetMinutes: 113,
     derivedText: 'Cafe wifi, 2nd floor. Password: songhong2024.',
   },
   {
@@ -265,6 +275,7 @@ const SEED_ITEMS: SeedItem[] = [
     expiryDate: null,
     language: 'en',
     daysAgo: 3,
+    offsetMinutes: 349,
     derivedText: 'Car plate in car park B: 51F-842.17. Return by Friday.',
   },
   {
@@ -275,6 +286,7 @@ const SEED_ITEMS: SeedItem[] = [
     expiryDate: null,
     language: 'en',
     daysAgo: 4,
+    offsetMinutes: 521,
     derivedText: 'An idea on a walk 0:42 — record the thought before it disappears.',
   },
   {
@@ -285,6 +297,8 @@ const SEED_ITEMS: SeedItem[] = [
     expiryDate: '2025-11-10',
     language: 'en',
     daysAgo: 7,
+    offsetMinutes: 463,
+    originalRef: '/demo/otp-shot.svg',
     derivedText: 'Your verification code is 849201. Valid for 5 minutes.',
   },
 ];
@@ -304,6 +318,7 @@ export async function seedDemoCaptures(explicitDemo = false): Promise<void> {
       summary: item.summary,
       entities: item.entities,
       expiryDate: item.expiryDate,
+      originalRef: item.originalRef,
       language: item.language,
       inferenceSource: 'SIMULATED',
       retentionState: item.protectedReason ? 'protected' : 'active',
