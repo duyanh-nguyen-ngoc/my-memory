@@ -62,6 +62,7 @@ interface Props {
   groupByTag: boolean;
   onGroupByTagChange: (next: boolean) => void;
   captureRequest?: { kind: 'photo' | 'voice' | 'note'; nonce: number };
+  onCaptureRequestConsumed?: () => void;
   displayName?: string | null;
   storageUsage?: number | null;
   technical?: boolean;
@@ -127,6 +128,7 @@ export default function Memories({
   groupByTag,
   onGroupByTagChange,
   captureRequest,
+  onCaptureRequestConsumed,
   displayName,
   storageUsage,
   technical = false,
@@ -251,10 +253,15 @@ export default function Memories({
 
   useEffect(() => {
     if (!captureRequest) return;
+    if (busy || importProgress?.active) {
+      onCaptureRequestConsumed?.();
+      return;
+    }
     if (captureRequest.kind === 'photo') photoInputRef.current?.click();
     else if (captureRequest.kind === 'voice') void toggleRecording();
     else { clearDraft(); setNoteOpen(true); }
-    // Respond only to a new request, not to unrelated re-renders.
+    // Consume the request so remounts/tab switches cannot reopen the picker.
+    onCaptureRequestConsumed?.();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [captureRequest?.nonce]);
 

@@ -20,6 +20,7 @@ interface Props {
   session: AuthSession;
   onSignOut: () => Promise<void> | void;
   onDeleteAccount: () => Promise<void> | void;
+  onResetDemo?: () => Promise<void> | void;
   technical?: boolean;
   onToggleTechnical?: () => void;
   cloudExtract?: boolean;
@@ -51,6 +52,7 @@ export default function SideNav({
   session,
   onSignOut,
   onDeleteAccount,
+  onResetDemo,
   technical = false,
   onToggleTechnical,
   cloudExtract = false,
@@ -182,6 +184,7 @@ export default function SideNav({
           language={language}
           onSignOut={onSignOut}
           onDeleteAccount={onDeleteAccount}
+          onResetDemo={onResetDemo}
           variant="card"
           technical={technical}
           onToggleTechnical={onToggleTechnical}

@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { ChevronUp, Cloud, LogOut, Trash2, User } from 'lucide-react';
+import { ChevronUp, Cloud, LogOut, RotateCcw, Trash2, User } from 'lucide-react';
 import type { AuthSession, Language } from '../types';
 import { t } from '../lib/i18n';
 import { useOutsideDismiss } from '../lib/useDialog';
@@ -9,6 +9,7 @@ interface Props {
   language: Language;
   onSignOut: () => Promise<void> | void;
   onDeleteAccount: () => Promise<void> | void;
+  onResetDemo?: () => Promise<void> | void;
   variant?: 'pill' | 'card';
   technical?: boolean;
   onToggleTechnical?: () => void;
@@ -21,6 +22,7 @@ export default function AccountMenu({
   language,
   onSignOut,
   onDeleteAccount,
+  onResetDemo,
   variant = 'pill',
   technical = false,
   onToggleTechnical,
@@ -29,10 +31,12 @@ export default function AccountMenu({
 }: Props) {
   const [open, setOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmReset, setConfirmReset] = useState(false);
   const menuRef = useRef<HTMLDivElement>(null);
   useOutsideDismiss(menuRef, open, () => {
     setOpen(false);
     setConfirmDelete(false);
+    setConfirmReset(false);
   });
 
   const display = session.mode === 'demo' ? t(language, 'demoBadge') : session.email || session.uid.slice(0, 8);
@@ -113,6 +117,41 @@ export default function AccountMenu({
                 <Cloud size={14} className="shrink-0" />
                 <span>{cloudExtract ? t(language, 'cloudExtractOn') : t(language, 'cloudExtractOff')}</span>
               </button>
+            )}
+            {session.mode === 'demo' && onResetDemo && (
+              confirmReset ? (
+                <div className="rounded-xl border border-accent/30 bg-accent-soft p-2">
+                  <p className="text-xs font-semibold text-accent">{t(language, 'resetDemoConfirm')}</p>
+                  <div className="mt-2 flex gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setConfirmReset(false)}
+                      className="min-h-11 flex-1 rounded-full border border-line bg-canvas py-1 text-xs font-bold text-ink2"
+                    >
+                      {t(language, 'cancel')}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setConfirmReset(false);
+                        setOpen(false);
+                        void onResetDemo();
+                      }}
+                      className="min-h-11 flex-1 rounded-full bg-accent py-1 text-xs font-bold text-white"
+                    >
+                      {t(language, 'resetDemoData')}
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmReset(true)}
+                  className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-teal-soft px-3 py-2 text-left text-sm font-semibold text-teal hover:bg-teal-soft/70"
+                >
+                  <RotateCcw size={14} /> {t(language, 'resetDemoData')}
+                </button>
+              )
             )}
             <button
               type="button"

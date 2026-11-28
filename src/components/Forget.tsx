@@ -4,6 +4,7 @@ import type { CaptureRecord, Decision, ForgetProposal, Language } from '../types
 import { t } from '../lib/i18n';
 import { thumbnailFor } from '../lib/thumbnails';
 import { daysLeft } from '../lib/uiFormat';
+import ConfirmDialog from './ConfirmDialog';
 
 interface Props {
   proposals: ForgetProposal[];
@@ -14,6 +15,8 @@ interface Props {
   onOpenTrash: () => void;
   onRestore: (capture: CaptureRecord) => Promise<void> | void;
   trashDays: number;
+  /** Captures awaiting an expiry decision must stay visually masked here too. */
+  maskedCaptureIds?: Set<string>;
 }
 
 export default function Forget({
@@ -25,12 +28,14 @@ export default function Forget({
   onOpenTrash,
   onRestore,
   trashDays,
+  maskedCaptureIds,
 }: Props) {
   const pending = proposals.filter((p) => !p.decided);
   const kept = proposals.filter((p) => p.decided === 'keep').length;
   const trashedCaptures = captures.filter((c) => c.retentionState === 'trashed');
   const protectedCaptures = captures.filter((c) => c.retentionState === 'protected');
   const [protectedOpen, setProtectedOpen] = useState(false);
+  const [revealProposal, setRevealProposal] = useState<ForgetProposal | null>(null);
   const nextPurgeDays = trashedCaptures
     .map((capture) => daysLeft(capture, trashDays))
     .sort((a, b) => a - b)[0];
@@ -93,7 +98,10 @@ export default function Forget({
             {pending.map((proposal, index) => {
               const capture = captures.find((item) => item.id === proposal.captureId);
               const related = captures.find((item) => item.id === proposal.relatedCaptureId);
-              const captureThumb = capture ? thumbnailFor(capture) : undefined;
+              const hidden = Boolean(
+                capture && (maskedCaptureIds?.has(capture.id) || (proposal.reason === 'expired' && !proposal.decided)),
+              );
+              const captureThumb = capture && !hidden ? thumbnailFor(capture) : undefined;
               const relatedThumb = related ? thumbnailFor(related) : undefined;
               const reasonKey =
                 proposal.reason !== 'duplicate'
@@ -127,6 +135,11 @@ export default function Forget({
                       {index + 1} / {pending.length}
                     </span>
                   </div>
+                  {hidden && (
+                    <div className="mt-2 flex h-24 items-center justify-center rounded-xl border border-gold/30 bg-gold-soft px-3 text-center text-xs font-semibold text-gold">
+                      {t(language, 'expiryReviewPending')}
+                    </div>
+                  )}
                   {relatedThumb && captureThumb ? (
                     <div className="mt-2 grid grid-cols-2 gap-2">
                       <img src={relatedThumb} alt="" loading="lazy" decoding="async" className="h-24 w-full rounded-xl border border-line object-cover" />
@@ -144,7 +157,10 @@ export default function Forget({
                   <div className="mt-3 grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      onClick={() => onDecide(proposal, 'keep')}
+                      onClick={() => {
+                        if (hidden) setRevealProposal(proposal);
+                        else onDecide(proposal, 'keep');
+                      }}
                       className="flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-teal text-sm font-bold text-white transition-colors hover:bg-teal/90"
                     >
                       <CheckCircle2 size={15} /> {t(language, 'keep')}
@@ -296,6 +312,21 @@ export default function Forget({
       <p className="flex items-center justify-center gap-1.5 pb-2 text-xxs text-ink3 xl:col-span-2">
         <ShieldCheck size={13} className="text-teal" /> {t(language, 'zeroDeletions')}
       </p>
+
+      <ConfirmDialog
+        open={Boolean(revealProposal)}
+        language={language}
+        title={t(language, 'revealHiddenTitle')}
+        body={t(language, 'revealHiddenBody')}
+        confirmLabel={t(language, 'revealHiddenConfirm')}
+        cancelLabel={t(language, 'cancel')}
+        onCancel={() => setRevealProposal(null)}
+        onConfirm={() => {
+          const target = revealProposal;
+          setRevealProposal(null);
+          if (target) onDecide(target, 'keep');
+        }}
+      />
     </div>
   );
 }

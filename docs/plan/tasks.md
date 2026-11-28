@@ -2189,3 +2189,56 @@ forgetting or Firestore behaviour changes. No commit/deploy (owner workflow).
       `index-BTOW6dUn.css`; a cache-busted live HTML request served both
       hashed assets and `/sw.js` returned HTTP 200. Committed afterwards;
       no `.env`, credentials or App Check debug tokens staged.
+
+## Demo seed correctness (2026-11-28, owner spec)
+
+Scope: the owner's 2026-11-28 demo-data spec (three live checks 17/11,
+24/11, 28/11). Option B is chosen: two DIFFERENT lunch receipts
+(256,000 + 189,000 = 445,000 VND) and a deliberate duplicate pair of cafe
+menu photos. 10 captures exactly, fixed dates/times and tags per §2.
+Video-script edits (§7 of the owner spec) are external to this repo; record
+the required lines in the verification note. No inference/privacy/forgetting
+rule changes.
+
+- [x] D1 Replace `SEED_ITEMS` in `src/lib/store.ts`: 10 captures with the
+      exact ids/types/summaries/tags/expiry/dates/times of spec §2, fixed
+      local timestamps (no relative `daysAgo`), no OTP code in any field,
+      expired OTP date 2026-11-10, medicine expiry 03/2027, protected flag
+      retained. Same-type duplicate pair = two identical cafe-menu photos.
+- [x] D2 Real seed images: add photo assets under `public/demo/` for the
+      lunch receipts, cafe menu, medicine box and OTP screenshot (no legible
+      OTP code). If generation is unavailable, relabel photo captures whose
+      media is not a real image and document the deviation.
+- [x] D3 Single source of truth for counters: dedupe proposals once in
+      `App`, use it for Forget, nav badges and the HUD kept counter; derive
+      copy badges from actual capture-pair membership (never > group size).
+- [x] D4 Provenance badge: do not render a "processed on this device" badge
+      on capture cards whose source is `SIMULATED`.
+- [x] D5 Quick +Photo: stable nonce, clear the request after the picker is
+      opened, guard while busy, so the desktop button always responds.
+- [x] D6 Ask suggestions: local-only routing for pinned capture questions
+      (no `ONLY_IN_CLOUD` 13.5 s detour), fully localized EN/VI templates;
+      suppress demo-only tag-suggestion pill because seeds already have tags.
+- [x] D7 OTP privacy: mask the thumbnail in the Forget queue too and add a
+      second confirmation before a Keep decision reveals hidden content.
+- [x] D8 Reset: add `resetDemoData()` (delete demo captures/proposals/HUD/
+      meta, reseed exact state) and a "Reset demo data" action in the demo
+      account menu; clear stale demo HUD events on demo entry.
+- [x] D9 Verify §6 checklist: 10 captures, unique timestamps, tags, 445,000
+      total with two sources, wifi/plate answers, OTP never rendered, real
+      images on #1/#9, Forget 2/0/0 and HUD self-check 5/5; run
+      `npm run typecheck && npm run lint && npm test && npm run build`,
+      then deploy Hosting and report the §7 script lines to edit.
+
+      Verification (2026-11-28): typecheck, lint, 51/51 tests (4 new demo
+      seed/copy-count tests) and production build pass. Browser verification
+      at 1440/375px was NOT possible here (no browser binary or Playwright),
+      so live Forget counters, the reveal confirmation, reset action and dark
+      rendering remain UNVERIFIED visually. D2 deviation: the image generator
+      returned "Insufficient balance", so no real photos could be produced;
+      per spec §3.4 the five former Photo entries are typed `note` and keep
+      their text as evidence instead of pretending an SVG is a photograph.
+      §7 video-script edits are external to this repo: total 512,000 →
+      445,000, duplicate pair is the cafe menu (not the lunches), WIFI/plate
+      answers unchanged, OTP expiry 10/11/2026, medicine expiry 03/2027,
+      capture count 10 with Forget "To review 2 · Kept safe 0 · In trash 0".

@@ -37,6 +37,8 @@ import { validExpiry, captureExpiry, formatExpiry } from '../src/lib/expiry';
 import { settings } from '../src/lib/config';
 import { thumbnailFor } from '../src/lib/thumbnails';
 import { DATE_OPTIONS, daysLeft, typeLabel } from '../src/lib/uiFormat';
+import { SEED_ITEMS } from '../src/lib/store';
+import { copyCounts } from '../src/lib/duplicateCount';
 
 async function makeCapture(
   overrides: Partial<CaptureRecord> & Pick<CaptureRecord, 'id' | 'type' | 'summary'>,
@@ -944,5 +946,60 @@ describe('shared UI helpers', () => {
     assert.ok(typeLabel('en', 'photo').length > 0);
     assert.ok(typeLabel('vi', 'note').length > 0);
     assert.deepEqual(DATE_OPTIONS.map((option) => option.value), ['all', 'week', 'month', 'year', 'older']);
+  });
+});
+
+describe('demo seed v2026-11-28 (owner spec)', () => {
+  it('has exactly 10 captures with unique, content-appropriate fixed timestamps', () => {
+    assert.equal(SEED_ITEMS.length, 10);
+    assert.equal(new Set(SEED_ITEMS.map((item) => item.capturedAt)).size, 10);
+    const times = new Map(SEED_ITEMS.map((item) => [item.id, item.capturedAt]));
+    assert.equal(times.get('cap_lunch_receipt'), '2026-11-17T12:32:00');
+    assert.equal(times.get('cap_lunch_receipt_b'), '2026-11-16T12:48:00');
+    assert.equal(times.get('cap_menu'), '2026-11-15T15:15:00');
+    assert.equal(times.get('cap_menu_dup'), '2026-11-15T15:16:00');
+    assert.equal(times.get('cap_medicine_memo'), '2026-11-16T08:05:00');
+    assert.equal(times.get('cap_otp_shot'), '2026-11-10T10:24:00');
+  });
+
+  it('tags every capture and hides the OTP code completely', () => {
+    for (const item of SEED_ITEMS) assert.ok(item.tags.length > 0, `${item.id} must have a tag`);
+    assert.ok(!JSON.stringify(SEED_ITEMS).includes('849201'));
+    const otp = SEED_ITEMS.find((item) => item.id === 'cap_otp_shot')!;
+    assert.equal(otp.expiryDate, '2026-11-10');
+    assert.deepEqual(otp.tags, ['otp', 'expired']);
+    const medicine = SEED_ITEMS.find((item) => item.id === 'cap_medicine_box')!;
+    assert.equal(medicine.expiryDate, '2027-03');
+    assert.ok(medicine.protectedReason);
+  });
+
+  it('uses two different lunches summing to 445,000 and one deliberate menu pair', () => {
+    const amountOf = (id: string) => {
+      const item = SEED_ITEMS.find((seed) => seed.id === id)!;
+      return captureAmount({ ...item, embedding: [], inferenceSource: 'SIMULATED', retentionState: 'active', language: 'en', ownerUid: 'demo', demo: true } as unknown as CaptureRecord)!.value;
+    };
+    assert.equal(amountOf('cap_lunch_receipt'), 256000);
+    assert.equal(amountOf('cap_lunch_receipt_b'), 189000);
+    assert.equal(amountOf('cap_lunch_receipt') + amountOf('cap_lunch_receipt_b'), 445000);
+    const first = SEED_ITEMS.find((item) => item.id === 'cap_menu')!;
+    const second = SEED_ITEMS.find((item) => item.id === 'cap_menu_dup')!;
+    assert.equal(first.summary, second.summary);
+    assert.equal(first.derivedText, second.derivedText);
+  });
+
+  it('counts a duplicate pair as 2 copies even with a stale proposal row', () => {
+    const proposal = {
+      id: 'prop_cap_menu_dup_dup',
+      captureId: 'cap_menu_dup',
+      relatedCaptureId: 'cap_menu',
+      reason: 'duplicate' as const,
+      evidence: '',
+      createdAt: '2026-11-15T15:16:00',
+      ownerUid: 'demo',
+    };
+    const counts = copyCounts([proposal, proposal]);
+    assert.equal(counts.get('cap_menu'), 2);
+    assert.equal(counts.get('cap_menu_dup'), 2);
+    assert.equal(counts.get('cap_wifi_note'), undefined);
   });
 });

@@ -114,6 +114,21 @@ export async function setUserMeta(uid: string, key: string, value: unknown): Pro
   await setMeta(`${uid}::${key}`, value);
 }
 
+/** Remove only this owner's HUD events (used for a clean demo recording). */
+export async function clearHudEvents(uid?: string): Promise<void> {
+  const database = await db();
+  const all = await database.getAll('hud');
+  for (const event of all) {
+    if (belongsToOwner(event.ownerUid, uid)) await database.delete('hud', event.id);
+  }
+}
+
+/** Restore the exact 10-capture demo seed, including a clean HUD and meta. */
+export async function resetDemoData(): Promise<void> {
+  await deleteUserAccountData(DEMO_UID);
+  await seedDemoCaptures(true, true);
+}
+
 export async function cleanupDemoRecordsForUser(uid: string): Promise<void> {
   if (!uid || uid === DEMO_UID) return;
   const database = await db();
@@ -186,75 +201,74 @@ interface SeedItem {
   entities: string[];
   expiryDate: string | null;
   language: Language;
-  daysAgo: number;
-  offsetMinutes?: number;
-  /** Synthetic local demo image — never a real capture. */
-  originalRef?: string;
+  /** Fixed local timestamp so every recording session starts identically. */
+  capturedAt: string;
+  tags: string[];
   derivedText?: string;
   protectedReason?: string;
-  demo?: boolean;
 }
 
-const SEED_ITEMS: SeedItem[] = [
+/**
+ * Demo seed v2026-11-28 (owner spec §2, option B). Fixed dates and times,
+ * one role per capture, 10 records total. Image generation was unavailable;
+ * entries that would have been photos are typed `note` and keep their text as
+ * evidence instead of pretending a generic icon is a photograph.
+ */
+export const SEED_ITEMS: SeedItem[] = [
   {
     id: 'cap_lunch_receipt',
-    type: 'photo',
-    summary: 'Lunch receipt — total 256,000 VND',
+    type: 'note',
+    summary: 'Lunch receipt, restaurant A — total 256,000 VND',
     entities: ['256000 VND', 'lunch', 'restaurant', 'receipt', 'hoa don'],
     expiryDate: null,
     language: 'vi',
-    daysAgo: 0,
-    offsetMinutes: 1,
-    originalRef: '/demo/lunch-receipt.svg',
+    capturedAt: '2026-11-17T12:32:00',
+    tags: ['lunch', 'receipt', 'restaurant'],
     derivedText: 'Hoa don bua trua. Tong cong 256,000 VND. VAT 7%.',
   },
   {
-    id: 'cap_lunch_receipt_dup',
-    type: 'photo',
-    summary: 'Lunch receipt — total 256,000 VND',
-    entities: ['256000 VND', 'lunch', 'restaurant', 'receipt', 'hoa don'],
+    id: 'cap_lunch_receipt_b',
+    type: 'note',
+    summary: 'Lunch receipt, restaurant B — total 189,000 VND',
+    entities: ['189000 VND', 'lunch', 'restaurant', 'receipt', 'hoa don'],
     expiryDate: null,
     language: 'vi',
-    daysAgo: 0,
-    offsetMinutes: 0,
-    originalRef: '/demo/lunch-receipt.svg',
-    derivedText: 'Hoa don bua trua. Tong cong 256,000 VND. VAT 7%.',
-  },
-  {
-    id: 'cap_medicine_box',
-    type: 'photo',
-    summary: "Mum's medicine box — expiry 03/2027",
-    entities: ['medicine', 'thuoc', 'mum', 'me', 'expiry', '03/2027', 'pharmacy'],
-    expiryDate: '2027-03',
-    language: 'vi',
-    daysAgo: 5,
-    offsetMinutes: 211,
-    originalRef: '/demo/medicine-box.svg',
-    derivedText: 'Exp: 03/2027. Batch VN-992. Paracetamol 500mg. Uong sau bua toi.',
-    protectedReason: 'Only photo of a prescription; health information; unreadably blurry.',
+    capturedAt: '2026-11-16T12:48:00',
+    tags: ['lunch', 'receipt', 'restaurant'],
+    derivedText: 'Hoa don bua trua. Tong cong 189,000 VND. Com ga va goi cuon.',
   },
   {
     id: 'cap_menu',
-    type: 'photo',
+    type: 'note',
     summary: 'Train-street cafe menu — chicken soup 30K, spring rolls 60K',
     entities: ['menu', 'cafe', 'chicken soup 30K', 'spring roll 60K', 'prices'],
     expiryDate: null,
     language: 'en',
-    daysAgo: 2,
-    offsetMinutes: 277,
-    originalRef: '/demo/cafe-menu.svg',
+    capturedAt: '2026-11-15T15:15:00',
+    tags: ['cafe', 'menu'],
+    derivedText: 'Chicken soup 30K. Spring roll 60K. Egg coffee 45K.',
+  },
+  {
+    id: 'cap_menu_dup',
+    type: 'note',
+    summary: 'Train-street cafe menu — chicken soup 30K, spring rolls 60K',
+    entities: ['menu', 'cafe', 'chicken soup 30K', 'spring roll 60K', 'prices'],
+    expiryDate: null,
+    language: 'en',
+    capturedAt: '2026-11-15T15:16:00',
+    tags: ['cafe', 'menu'],
     derivedText: 'Chicken soup 30K. Spring roll 60K. Egg coffee 45K.',
   },
   {
     id: 'cap_medicine_memo',
     type: 'voice',
-    summary: 'Remember to buy medicine for mum',
+    summary: 'Voice reminder: take medicine for mum',
     entities: ['medicine', 'thuoc', 'mum', 'me', 'pharmacy', 'reminder'],
     expiryDate: null,
     language: 'en',
-    daysAgo: 1,
-    offsetMinutes: 37,
-    derivedText: 'Remember to buy medicine for mum. The blue box, after dinner. Buy before this weekend.',
+    capturedAt: '2026-11-16T08:05:00',
+    tags: ['medicine', 'reminder'],
+    derivedText: 'Remember to take medicine for mum. The blue box, after breakfast.',
   },
   {
     id: 'cap_wifi_note',
@@ -263,8 +277,8 @@ const SEED_ITEMS: SeedItem[] = [
     entities: ['wifi', 'password', 'mat khau', 'songhong2024', 'cafe'],
     expiryDate: null,
     language: 'en',
-    daysAgo: 1,
-    offsetMinutes: 113,
+    capturedAt: '2026-11-16T16:20:00',
+    tags: ['wifi', 'cafe'],
     derivedText: 'Cafe wifi, 2nd floor. Password: songhong2024.',
   },
   {
@@ -274,51 +288,59 @@ const SEED_ITEMS: SeedItem[] = [
     entities: ['plate', 'bien so', '51F-842.17', 'parking', 'car'],
     expiryDate: null,
     language: 'en',
-    daysAgo: 3,
-    offsetMinutes: 349,
+    capturedAt: '2026-11-14T18:40:00',
+    tags: ['parking', 'plate'],
     derivedText: 'Car plate in car park B: 51F-842.17. Return by Friday.',
   },
   {
     id: 'cap_walk_idea',
     type: 'voice',
-    summary: 'An idea on a walk',
+    summary: 'Idea from a walk (0:42)',
     entities: ['idea', 'y tuong', 'walk', 'memo'],
     expiryDate: null,
     language: 'en',
-    daysAgo: 4,
-    offsetMinutes: 521,
+    capturedAt: '2026-11-13T19:30:00',
+    tags: ['idea'],
     derivedText: 'An idea on a walk 0:42 — record the thought before it disappears.',
   },
   {
+    id: 'cap_medicine_box',
+    type: 'note',
+    summary: "Mum's medicine box — expiry 03/2027",
+    entities: ['medicine', 'thuoc', 'mum', 'me', 'expiry', '03/2027', 'pharmacy'],
+    expiryDate: '2027-03',
+    language: 'vi',
+    capturedAt: '2026-11-12T09:12:00',
+    tags: ['medicine', 'expiry'],
+    derivedText: 'Exp: 03/2027. Batch VN-992. Paracetamol 500mg. Uong sau bua toi.',
+    protectedReason: 'Health information about medicine; protected from auto-proposals.',
+  },
+  {
     id: 'cap_otp_shot',
-    type: 'photo',
-    summary: 'Screenshot of an OTP code',
+    type: 'note',
+    summary: 'Screenshot of an expired OTP code',
     entities: ['otp', 'code', 'expired', '10 Nov', 'screenshot'],
-    expiryDate: '2025-11-10',
+    expiryDate: '2026-11-10',
     language: 'en',
-    daysAgo: 7,
-    offsetMinutes: 463,
-    originalRef: '/demo/otp-shot.svg',
-    derivedText: 'Your verification code is 849201. Valid for 5 minutes.',
+    capturedAt: '2026-11-10T10:24:00',
+    tags: ['otp', 'expired'],
+    derivedText: 'Your verification code has expired. The code is intentionally hidden in demo data.',
   },
 ];
 
-export async function seedDemoCaptures(explicitDemo = false): Promise<void> {
+export async function seedDemoCaptures(explicitDemo = false, force = false): Promise<void> {
   const existing = await getCaptures(DEMO_UID);
-  if ((!SEED_DEMO && !explicitDemo) || existing.length > 0) return;
-  const now = Date.now();
+  if ((!SEED_DEMO && !explicitDemo) || (!force && existing.length > 0)) return;
   for (const item of SEED_ITEMS) {
     const searchable = [item.summary, ...item.entities, item.derivedText || ''].join(' ');
     const capture: CaptureRecord = {
       id: item.id,
       type: item.type,
-      capturedAt: new Date(
-        now - item.daysAgo * 86_400_000 - (item.offsetMinutes || 0) * 60_000,
-      ).toISOString(),
+      capturedAt: item.capturedAt,
       summary: item.summary,
       entities: item.entities,
       expiryDate: item.expiryDate,
-      originalRef: item.originalRef,
+      tags: item.tags,
       language: item.language,
       inferenceSource: 'SIMULATED',
       retentionState: item.protectedReason ? 'protected' : 'active',

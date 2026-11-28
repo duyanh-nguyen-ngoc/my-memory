@@ -37,6 +37,8 @@ import {
   deleteUserAccountData,
   getCaptures,
   getHudEvents,
+  clearHudEvents,
+  resetDemoData,
   getMeta,
   getProposals,
   getUserMeta,
@@ -54,6 +56,7 @@ import { computeTagGroups, rebuildSearchText } from './lib/tags';
 import { filterByTags, toggleTagSelection } from './lib/tagOptions';
 import { t } from './lib/i18n';
 import { makeThumbnail } from './lib/thumbnails';
+import { copyCounts } from './lib/duplicateCount';
 import Onboarding from './components/Onboarding';
 import SignInGate from './components/SignInGate';
 import BottomNav from './components/BottomNav';
@@ -145,7 +148,15 @@ export default function App() {
     dismissed: string[],
     renamed: Record<string, string> = renamedTagGroups,
   ) => {
-    const { groups, suggestedByCapture } = computeTagGroups(currentCaptures, settings, dismissed);
+    // Demo captures already carry their tags from the seed. Suppress the
+    // suggestion pill in a pure-demo library instead of offering a second,
+    // redundant tagging step during a recording.
+    const eligible = currentCaptures.filter((capture) => !capture.demo);
+    if (!eligible.length) {
+      setTagGroups([]);
+      return;
+    }
+    const { groups, suggestedByCapture } = computeTagGroups(eligible, settings, dismissed);
     const overridesByOriginal = new Map<string, string>();
     const overridden = groups.map((group) => {
       const label = renamed[group.fingerprint]?.trim() || group.label;
@@ -162,7 +173,7 @@ export default function App() {
     }
     setTagGroups(overridden);
     const updatedCaptures: CaptureRecord[] = [];
-    for (const capture of currentCaptures) {
+    for (const capture of eligible) {
       const nextSuggested = suggestedByCapture.get(capture.id) || [];
       const prevSuggested = capture.suggestedTags || [];
       const changed =
@@ -217,6 +228,8 @@ export default function App() {
       await cleanupDemoRecordsForUser(uid);
     } else {
       await seedDemoCaptures(true);
+      // A recording must start with a clean HUD log (no stale 24/11 errors).
+      await clearHudEvents(uid);
     }
     const [
       loadedCaptures,
@@ -390,6 +403,7 @@ export default function App() {
     setRecentQuestions([]);
     setTechnicalDetails(false);
     setCloud(CLOUD_EXTRACT_INITIAL);
+    setCaptureRequest(undefined);
     activeUidRef.current = undefined;
   };
 
@@ -417,6 +431,21 @@ export default function App() {
       await deleteAllUserMetadata(uid, deletedIds);
     }
     await handleSignOut();
+  };
+
+  /** One action restores the exact 10-capture demo seed for a fresh recording. */
+  const handleResetDemo = async () => {
+    if (session?.mode !== 'demo') return;
+    const keepLanguage = language;
+    await resetDemoData();
+    await loadWorkspaceForSession(session);
+    // Keep the current UI language and skip onboarding so recording can start.
+    setLanguage(keepLanguage);
+    setOnboardingDone(true);
+    void setMeta('language', keepLanguage);
+    void setUserMeta(session.uid, 'language', keepLanguage);
+    void setUserMeta(session.uid, 'onboardingDone', true);
+    setToast({ message: t(language, 'resetDemoDone') });
   };
 
   const handleCapture = async (request: ExtractionRequest) => {
@@ -523,6 +552,9 @@ export default function App() {
         ? (sources: CaptureRecord[]) =>
             new Promise<boolean>((resolve) => setSensitiveConfirm({ captures: sources, resolve }))
         : undefined,
+      // Questions generated from a capture are pinned to it; they must never
+      // escalate to the 12 s cloud synthesis path (the old 13.5 s "Not found").
+      forceShort: Boolean(captureId),
     };
     // A question that only names a tag ("What do I have about Casanos?") is a
     // local lookup of that tag: no retrieval threshold, no model call.
@@ -799,9 +831,11 @@ export default function App() {
     setTab(nextTab);
   };
 
+  const captureNonceRef = useRef(0);
   const handleQuickCapture = (kind: QuickCapture) => {
     setTab('memories');
-    setCaptureRequest({ kind, nonce: Date.now() });
+    captureNonceRef.current += 1;
+    setCaptureRequest({ kind, nonce: captureNonceRef.current });
   };
 
   const openInTimeline = (captureId: string) => {
@@ -957,21 +991,11 @@ export default function App() {
   const expiryReviewIds = useMemo(
     () =>
       new Set(
-        proposals.filter((p) => p.reason === 'expired' && !p.decided).map((p) => p.captureId),
+        uniqueProposals.filter((p) => p.reason === 'expired' && !p.decided).map((p) => p.captureId),
       ),
-    [proposals],
+    [uniqueProposals],
   );
-  const duplicateCount = useMemo(() => {
-    const counts = new Map<string, number>();
-    for (const p of proposals) {
-      if (p.reason !== 'duplicate') continue;
-      counts.set(p.captureId, (counts.get(p.captureId) || 1) + 1);
-      if (p.relatedCaptureId) {
-        counts.set(p.relatedCaptureId, (counts.get(p.relatedCaptureId) || 1) + 1);
-      }
-    }
-    return counts;
-  }, [proposals]);
+  const duplicateCount = useMemo(() => copyCounts(uniqueProposals), [uniqueProposals]);
   const selected = activeCaptures.find((capture) => capture.id === selectedId) || null;
   const inspected = activeCaptures.find((capture) => capture.id === inspectedId) || null;
   const askTags = useMemo(() => {
@@ -1026,6 +1050,7 @@ export default function App() {
         session={session}
         onSignOut={handleSignOut}
         onDeleteAccount={handleDeleteAccount}
+        onResetDemo={handleResetDemo}
         technical={technicalDetails}
         onToggleTechnical={toggleTechnical}
         cloudExtract={cloud.consent}
@@ -1073,6 +1098,7 @@ export default function App() {
             language={language}
             onSignOut={handleSignOut}
             onDeleteAccount={handleDeleteAccount}
+            onResetDemo={handleResetDemo}
             technical={technicalDetails}
             onToggleTechnical={toggleTechnical}
             cloudExtract={cloud.consent}
@@ -1137,6 +1163,7 @@ export default function App() {
             groupByTag={groupByTag}
             onGroupByTagChange={setGroupByTag}
             captureRequest={captureRequest}
+            onCaptureRequestConsumed={() => setCaptureRequest(undefined)}
             displayName={session.mode === 'google' ? session.displayName || session.email?.split('@')[0] : null}
             storageUsage={storageUsage}
             technical={technicalDetails}
@@ -1183,6 +1210,7 @@ export default function App() {
             }}
             onRestore={handleRestore}
             trashDays={settings.trashRetentionDays}
+            maskedCaptureIds={expiryReviewIds}
           />
         )}
         {tab === 'trash' && (
@@ -1202,7 +1230,7 @@ export default function App() {
               language={language}
               demoMode={!getServices().ai}
               captures={captures}
-              keptCount={proposals.filter((p) => p.decided === 'keep').length}
+              keptCount={uniqueProposals.filter((p) => p.decided === 'keep').length}
               threshold={settings.retrievalThreshold}
             />
           </div>

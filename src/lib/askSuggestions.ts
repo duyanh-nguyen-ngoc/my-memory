@@ -32,6 +32,27 @@ function topicWords(capture: CaptureRecord, knownTags: string[] = []): string[] 
     .slice(0, 3);
 }
 
+/** Vietnamese question wording must stay fully Vietnamese even when the
+ * capture itself was written in English. Use the seeded tag vocabulary. */
+const VI_TITLES: Record<string, string> = {
+  lunch: 'hóa đơn trưa', receipt: 'hóa đơn', restaurant: 'nhà hàng',
+  cafe: 'quán cà phê', menu: 'thực đơn', medicine: 'thuốc', reminder: 'lời nhắc',
+  wifi: 'wifi', parking: 'chỗ đậu xe', plate: 'biển số', idea: 'ý tưởng',
+  expiry: 'hạn dùng', otp: 'mã OTP',
+};
+
+function localizedTitle(capture: CaptureRecord, language: Language, knownTags: string[] = []): string {
+  if (language !== 'vi') return shortTitle(capture, language, knownTags);
+  const tag = (capture.tags || []).find((value) => VI_TITLES[normalize(value)]);
+  return tag ? VI_TITLES[normalize(tag)] : t('vi', 'thisMemory');
+}
+
+function localizedTopic(capture: CaptureRecord, language: Language, knownTags: string[] = []): string {
+  if (language !== 'vi') return topicWords(capture, knownTags)[0] || 'wifi';
+  const tag = (capture.tags || []).find((value) => VI_TITLES[normalize(value)]);
+  return tag ? VI_TITLES[normalize(tag)] : t('vi', 'thisMemory');
+}
+
 function shortTitle(capture: CaptureRecord, language: Language, knownTags: string[] = []): string {
   // Prefer the start of the user's own summary so the question stays meaningful.
   const lead = capture.summary.trim().split(/[.!?]/)[0].trim().split(/\s+/).slice(0, 4).join(' ');
@@ -74,9 +95,7 @@ export function suggestQuestions(
   const expiry = sorted.find((capture) => Boolean(captureExpiry(capture)));
   if (expiry) {
     add(
-      language === 'vi'
-        ? `Hạn dùng của ${shortTitle(expiry, language, knownTags)} là khi nào?`
-        : `When does ${shortTitle(expiry, language, knownTags)} expire?`,
+      t(language, 'suggestExpiry', { title: localizedTitle(expiry, language, knownTags) }),
       expiry.id,
     );
   }
@@ -88,9 +107,7 @@ export function suggestQuestions(
   );
   if (amount) {
     add(
-      language === 'vi'
-        ? `Tổng tiền ${shortTitle(amount, language, knownTags)} là bao nhiêu?`
-        : `How much was ${shortTitle(amount, language, knownTags)}?`,
+      t(language, 'suggestAmount', { title: localizedTitle(amount, language, knownTags) }),
       amount.id,
     );
   }
@@ -101,21 +118,14 @@ export function suggestQuestions(
     ),
   );
   if (credential) {
-    const topic = topicWords(credential, knownTags)[0] || 'wifi';
-    add(
-      language === 'vi'
-        ? `Mật khẩu ${topic} là gì?`
-        : `What's the ${topic} password?`,
-      credential.id,
-    );
+    const topic = localizedTopic(credential, language, knownTags);
+    add(t(language, 'suggestPassword', { topic }), credential.id);
   }
 
   const voice = sorted.find((capture) => capture.type === 'voice' && topicWords(capture, knownTags).length);
   if (voice) {
     add(
-      language === 'vi'
-        ? `Tôi đã nói gì về ${topicWords(voice, knownTags)[0]}?`
-        : `What did I say about ${topicWords(voice, knownTags)[0]}?`,
+      t(language, 'suggestVoice', { topic: localizedTopic(voice, language, knownTags) }),
       voice.id,
     );
   }
@@ -127,12 +137,7 @@ export function suggestQuestions(
     if (candidates.length >= 5) break;
     const words = topicWords(capture, knownTags);
     if (!words.length) continue;
-    add(
-      language === 'vi'
-        ? `Tôi đã lưu gì về ${words[0]}?`
-        : `What did I save about ${words[0]}?`,
-      capture.id,
-    );
+    add(t(language, 'suggestSaved', { topic: localizedTopic(capture, language, knownTags) }), capture.id);
   }
 
   return candidates.slice(0, 5);

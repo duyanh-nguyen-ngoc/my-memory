@@ -47,6 +47,9 @@ export function SourceBadge({
   capture?: boolean;
 }) {
   const [open, setOpen] = useState(false);
+  // A simulated/never-run capture must never claim it was processed on device.
+  // Demo seeds are labelled SIMULATED, so no provenance badge is shown for them.
+  if (capture && source === 'SIMULATED') return null;
   const label = capture
     ? source === 'IN_CLOUD'
       ? t(language, 'processedWithCloud')

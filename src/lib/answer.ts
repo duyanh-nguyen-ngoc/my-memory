@@ -105,6 +105,8 @@ export interface BuildAnswerOptions {
   onSensitiveCloudConfirm?: (captures: CaptureRecord[]) => Promise<boolean>;
   /** Tag being browsed (see `tagBrowseTarget`). Answered locally with no model call. */
   browseTag?: string;
+  /** A question pinned to one capture must never escalate to cloud synthesis. */
+  forceShort?: boolean;
 }
 
 const BROWSE_LIMIT = 10;
@@ -179,7 +181,7 @@ export async function buildAnswer(
   // is read from a cited capture, so the result stays verifiable and offline.
   const aggregate = tryAggregateAnswer(question, captures, language);
   if (aggregate) return aggregate;
-  const intent = isLongSynthesisQuestion(question) ? 'long' : 'short';
+  const intent = !options?.forceShort && isLongSynthesisQuestion(question) ? 'long' : 'short';
   const results = await searchCaptures(question, captures, threshold);
   if (!results.length || !question.trim()) {
     return {
