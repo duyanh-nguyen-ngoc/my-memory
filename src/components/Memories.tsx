@@ -428,7 +428,7 @@ export default function Memories({
 
   const renderCardMenu = (capture: CaptureRecord) =>
     onManualTrash ? (
-      <div className="relative shrink-0" data-card-menu>
+      <div className="relative z-20 shrink-0" data-card-menu>
         <button
           type="button"
           onClick={() => setOpenMenuId((id) => (id === capture.id ? null : capture.id))}
@@ -440,7 +440,7 @@ export default function Memories({
           <MoreVertical size={16} />
         </button>
         {openMenuId === capture.id && (
-          <div role="menu" className="absolute right-0 top-10 z-20 w-44 rounded-xl border border-line bg-canvas p-1 shadow-lg">
+          <div role="menu" className="absolute right-0 top-12 z-30 w-44 rounded-xl border border-line bg-canvas p-1 shadow-lg">
             <button
               type="button"
               role="menuitem"
@@ -465,7 +465,7 @@ export default function Memories({
     return (
     <div
       key={capture.id}
-      className={`group relative flex flex-col overflow-hidden rounded-2xl border border-line bg-canvas shadow-sm transition-all hover:border-line2 hover:shadow-md ${
+      className={`group relative flex flex-col rounded-2xl border border-line bg-canvas shadow-sm transition-all hover:border-line2 hover:shadow-md ${
         wide && previewEnabled && inspectedId === capture.id ? 'xl:ring-2 xl:ring-accent/40' : ''
       }`}
     >
@@ -474,23 +474,25 @@ export default function Memories({
         onClick={() => openCapture(capture)}
         className="block w-full text-left"
       >
-        {reviewPending ? (
-          <div className="flex aspect-[4/3] w-full items-center justify-center bg-gold-soft px-4 text-center text-xs font-semibold text-gold">
-            {t(language, 'expiryReviewPending')}
-          </div>
-        ) : capture.originalRef && capture.type === 'photo' ? (
-          <img
-            src={thumbnailFor(capture)}
-            alt=""
-            loading="lazy"
-            decoding="async"
-            className="aspect-[4/3] w-full bg-surface2 object-cover"
-          />
-        ) : (
-          <div className={`flex aspect-[4/3] w-full items-center justify-center ${TYPE_STYLE[capture.type]}`}>
-            {capture.type === 'voice' ? <Mic size={48} /> : <NotepadText size={48} />}
-          </div>
-        )}
+        <div className="overflow-hidden rounded-t-2xl">
+          {reviewPending ? (
+            <div className="flex aspect-[4/3] w-full items-center justify-center bg-gold-soft px-4 text-center text-xs font-semibold text-gold">
+              {t(language, 'expiryReviewPending')}
+            </div>
+          ) : capture.originalRef && capture.type === 'photo' ? (
+            <img
+              src={thumbnailFor(capture)}
+              alt=""
+              loading="lazy"
+              decoding="async"
+              className="aspect-[4/3] w-full bg-surface2 object-cover"
+            />
+          ) : (
+            <div className={`flex aspect-[4/3] w-full items-center justify-center ${TYPE_STYLE[capture.type]}`}>
+              {capture.type === 'voice' ? <Mic size={48} /> : <NotepadText size={48} />}
+            </div>
+          )}
+        </div>
         <div className="flex flex-col gap-1.5 p-3.5">
           <div className="flex flex-wrap items-center gap-1.5">
             <span className={`rounded-full px-2 py-0.5 text-xxs font-bold uppercase tracking-wide ${TYPE_STYLE[capture.type]}`}>
@@ -543,7 +545,7 @@ export default function Memories({
           </div>
         </div>
       </button>
-      <div className="flex items-center gap-1 border-t border-line px-3 py-1.5 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
+      <div className="relative z-10 flex items-center gap-1 rounded-b-2xl border-t border-line bg-canvas px-3 py-1.5 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100">
         {wide && previewEnabled && (
           <button
             type="button"

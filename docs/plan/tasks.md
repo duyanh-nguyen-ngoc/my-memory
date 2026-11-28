@@ -2242,3 +2242,27 @@ rule changes.
       445,000, duplicate pair is the cafe menu (not the lunches), WIFI/plate
       answers unchanged, OTP expiry 10/11/2026, medicine expiry 03/2027,
       capture count 10 with Forget "To review 2 · Kept safe 0 · In trash 0".
+
+## Card options menu clipped (2026-11-28)
+
+Owner report: the ⋮ action button on capture cards is covered by a rounded
+"bounding box" and cannot be used (screenshot supplied). Cause in
+`Memories.tsx`: the card root uses `overflow-hidden`, which clips the
+absolutely positioned dropdown menu inside it, and the footer that hosts the
+button has no stacking context above the large clickable card body.
+
+- [x] C1 Remove `overflow-hidden` from the card root and clip only the media
+      frame; add a stacking context to the footer/button so the dropdown is
+      fully visible and clickable at 375px and 1440px.
+- [x] C2 Verify typecheck/lint/tests/build. Browser/Playwright is unavailable
+      in this environment; record the visual check as UNVERIFIED.
+
+      Note (2026-11-28): card root no longer clips its own dropdown; only the
+      media frame is rounded/clipped, the footer is a stacking context above
+      the clickable body, and the menu wrapper/panel use higher z-index with a
+      `top-12` offset so the panel sits below the 44px button. Verified with
+      typecheck, lint, 51/51 tests and production build. Live 375px/1440px
+      click check remains UNVERIFIED (no browser/Playwright in this
+      environment). Deploy & commit (2026-11-28, owner approved): Hosting
+      release completed and live assets verified; committed afterwards with
+      no `.env`, credentials or debug tokens staged.
