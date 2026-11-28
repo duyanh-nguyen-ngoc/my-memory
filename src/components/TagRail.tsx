@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, RefreshCw, Search, Sparkles } from 'lucide-react';
 import type { Language } from '../types';
 import { t } from '../lib/i18n';
-import { sortTagOptions, UNTAGGED_VALUE, type TagOption } from '../lib/tagOptions';
+import { UNTAGGED_VALUE, type TagOption } from '../lib/tagOptions';
+import { useTagFilterList } from '../lib/tagFilterList';
 
 interface Props {
   language: Language;
@@ -38,25 +38,16 @@ export default function TagRail({
   onReviewSuggestions,
   onRefreshSuggestions,
 }: Props) {
-  const [expanded, setExpanded] = useState(false);
-  const [query, setQuery] = useState('');
-  const trimmed = query.trim().toLocaleLowerCase();
-  const sorted = useMemo(
-    () => sortTagOptions(tags, activeTags, UNTAGGED_VALUE, language === 'vi' ? 'vi' : 'en'),
-    [tags, activeTags, language],
-  );
-  const matching = trimmed ? sorted.filter((option) => option.tag.toLocaleLowerCase().includes(trimmed)) : sorted;
-  const collapsed = !expanded && !trimmed;
-  const visible = collapsed ? matching.slice(0, collapsedCount) : matching;
-  const hiddenCount = collapsed ? sorted.length - visible.length : 0;
-  const showSearch = tags.length >= searchThreshold;
-  const untaggedLabel = t(language, 'untagged');
-  const showUntaggedChip = showUntagged && (!trimmed || untaggedLabel.toLocaleLowerCase().includes(trimmed));
-  const noneSelected = activeTags.length === 0;
-  const untaggedSelected = activeTags.includes(UNTAGGED_VALUE);
+  const {
+    query, setQuery, trimmed, expanded, setExpanded, sorted, matching, visible,
+    hiddenCount, showSearch, showUntaggedChip, untaggedLabel, noneSelected, untaggedSelected,
+  } = useTagFilterList({
+    tags, activeTags, untaggedValue: UNTAGGED_VALUE, language,
+    collapsedCount, searchThreshold, showUntagged,
+  });
 
   const rowClass = (selected: boolean) =>
-    `flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-[13px] font-semibold transition-colors ${
+    `flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-md font-semibold transition-colors ${
       selected ? 'bg-teal-soft text-teal' : 'text-ink2 hover:bg-surface2'
     }`;
 
@@ -64,7 +55,7 @@ export default function TagRail({
     count !== undefined ? (
       <span
         aria-hidden="true"
-        className={`ml-auto rounded-full px-1.5 text-[11px] font-bold ${
+        className={`ml-auto rounded-full px-1.5 text-xs font-bold ${
           selected ? 'bg-teal/15 text-teal' : 'bg-surface2 text-ink2'
         }`}
       >
@@ -75,12 +66,12 @@ export default function TagRail({
   return (
     <section aria-label={t(language, 'tagsSection')} className="flex flex-col">
       <div className="flex items-center justify-between gap-1 px-3 pb-1">
-        <h2 className="text-[11px] font-bold uppercase tracking-wide text-ink3">{t(language, 'tagsSection')}</h2>
+        <h2 className="text-xs font-bold uppercase tracking-wide text-ink3">{t(language, 'tagsSection')}</h2>
         {activeTags.length > 0 && (
           <button
             type="button"
             onClick={() => onToggleTag(null)}
-            className="min-h-11 rounded-full px-2 text-[11px] font-bold text-accent hover:bg-accent-soft"
+            className="min-h-11 rounded-full px-2 text-xs font-bold text-accent hover:bg-accent-soft"
           >
             {t(language, 'clearAll')}
           </button>
@@ -93,7 +84,7 @@ export default function TagRail({
             <button
               type="button"
               onClick={onReviewSuggestions}
-              className="inline-flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-xl bg-accent-soft px-2 text-left text-[11px] font-bold text-accent"
+              className="inline-flex min-h-11 min-w-0 flex-1 items-center gap-1.5 rounded-xl bg-accent-soft px-2 text-left text-xs font-bold text-accent"
             >
               <Sparkles size={12} className="shrink-0" />
               <span className="truncate">{t(language, 'suggestedTagsPill', { n: suggestionCount })}</span>
@@ -174,7 +165,7 @@ export default function TagRail({
             type="button"
             onClick={() => setExpanded(true)}
             aria-expanded={false}
-            className="mt-0.5 flex min-h-11 w-full items-center gap-1.5 rounded-xl px-3 text-[12px] font-bold text-accent hover:bg-accent-soft"
+            className="mt-0.5 flex min-h-11 w-full items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-accent hover:bg-accent-soft"
           >
             {t(language, 'tagFilterMore', { n: hiddenCount })} <ChevronDown size={12} />
           </button>
@@ -185,14 +176,14 @@ export default function TagRail({
             type="button"
             onClick={() => setExpanded(false)}
             aria-expanded
-            className="mt-0.5 flex min-h-11 w-full items-center gap-1.5 rounded-xl px-3 text-[12px] font-bold text-ink2 hover:bg-surface2"
+            className="mt-0.5 flex min-h-11 w-full items-center gap-1.5 rounded-xl px-3 text-sm font-bold text-ink2 hover:bg-surface2"
           >
             {t(language, 'tagFilterLess')} <ChevronUp size={12} />
           </button>
         )}
 
         {trimmed && matching.length === 0 && !showUntaggedChip && (
-          <p className="px-3 py-2 text-[11px] text-ink3">{t(language, 'tagFilterNoMatches')}</p>
+          <p className="px-3 py-2 text-xs text-ink3">{t(language, 'tagFilterNoMatches')}</p>
         )}
       </div>
     </section>

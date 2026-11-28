@@ -34,16 +34,16 @@ export default function BottomNav({ active, onChange, language, reviewCount, tra
               }`}
             >
               <Icon size={22} strokeWidth={isActive ? 2.6 : 2} />
-              <span className={`text-[11px] ${isActive ? 'font-bold' : 'font-medium'}`}>
+              <span className={`text-xs ${isActive ? 'font-bold' : 'font-medium'}`}>
                 {t(language, key)}
               </span>
               {id === 'forget' && reviewCount > 0 && (
-                <span className="absolute -top-1 right-2 grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1 text-[11px] font-bold text-white">
+                <span className="absolute -top-1 right-2 grid h-5 min-w-5 place-items-center rounded-full bg-accent px-1 text-xs font-bold text-white">
                   {reviewCount}
                 </span>
               )}
               {id === 'trash' && trashCount > 0 && (
-                <span className="absolute -top-1 right-2 grid h-5 min-w-5 place-items-center rounded-full bg-surface2 px-1 text-[11px] font-bold text-ink2">
+                <span className="absolute -top-1 right-2 grid h-5 min-w-5 place-items-center rounded-full bg-surface2 px-1 text-xs font-bold text-ink2">
                   {trashCount}
                 </span>
               )}

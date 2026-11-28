@@ -2,6 +2,7 @@ import { Tag } from 'lucide-react';
 import type { Language } from '../types';
 import type { DateFilter, TypeFilter } from '../lib/dateFilter';
 import { t } from '../lib/i18n';
+import { DATE_OPTIONS } from '../lib/uiFormat';
 
 interface Props {
   language: Language;
@@ -21,14 +22,6 @@ const TYPE_OPTIONS: { value: TypeFilter; key: 'allMemoriesCount' | 'photosCount'
   { value: 'note', key: 'notesCount' },
 ];
 
-const DATE_OPTIONS: { value: DateFilter; key: 'anyTime' | 'thisWeek' | 'thisMonth' | 'thisYear' | 'older' }[] = [
-  { value: 'all', key: 'anyTime' },
-  { value: 'week', key: 'thisWeek' },
-  { value: 'month', key: 'thisMonth' },
-  { value: 'year', key: 'thisYear' },
-  { value: 'older', key: 'older' },
-];
-
 /** Vertical type/date/group-by-tag controls for the desktop SideNav (Memories only). */
 export default function FilterRail({
   language,
@@ -41,7 +34,7 @@ export default function FilterRail({
   typeCounts,
 }: Props) {
   const rowClass = (selected: boolean) =>
-    `flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-[13px] font-semibold transition-colors ${
+    `flex min-h-11 w-full items-center gap-2 rounded-xl px-3 text-md font-semibold transition-colors ${
       selected ? 'bg-teal-soft text-teal' : 'text-ink2 hover:bg-surface2'
     }`;
 
@@ -49,7 +42,7 @@ export default function FilterRail({
     count !== undefined ? (
       <span
         aria-hidden="true"
-        className={`ml-auto rounded-full px-1.5 text-[11px] font-bold ${
+        className={`ml-auto rounded-full px-1.5 text-xs font-bold ${
           selected ? 'bg-teal/15 text-teal' : 'bg-surface2 text-ink2'
         }`}
       >
@@ -59,7 +52,7 @@ export default function FilterRail({
 
   return (
     <section aria-label={t(language, 'filtersSection')} className="space-y-0.5">
-      <h2 className="px-3 pb-0.5 text-[11px] font-bold uppercase tracking-wide text-ink3">
+      <h2 className="px-3 pb-0.5 text-xs font-bold uppercase tracking-wide text-ink3">
         {t(language, 'filtersSection')}
       </h2>
       {TYPE_OPTIONS.map(({ value, key }) => {

@@ -1,7 +1,8 @@
 import type { CaptureRecord, Language } from '../types';
-import { contentWords } from './embeddings';
+import { contentWords, normalize } from './embeddings';
 import { isTagSecret } from './tags';
 import { captureExpiry } from './expiry';
+import { t } from './i18n';
 
 /** Questions generated from the local library — no model call, no network. */
 export interface Suggestion {
@@ -14,27 +15,45 @@ const CATEGORY = new Set([
   'receipt', 'bill', 'invoice', 'medicine', 'medication', 'pill', 'note', 'memo',
 ]);
 
-function topicWords(capture: CaptureRecord): string[] {
-  const raw = [capture.summary, ...(capture.entities || []), ...(capture.tags || [])].join(' ');
+/**
+ * Words describing capture content. Tag names are excluded: the Ask screen
+ * has a dedicated "Ask by tag" section, so a tag word here would duplicate it.
+ */
+function topicWords(capture: CaptureRecord, knownTags: string[] = []): string[] {
+  const tagSet = new Set(knownTags.map(normalize));
+  const raw = [capture.summary, ...(capture.entities || [])].join(' ');
   return contentWords(raw)
-    .filter((word) => !CATEGORY.has(word) && !isTagSecret(word, capture) && word.length > 2)
+    .filter((word) =>
+      !CATEGORY.has(word) &&
+      !isTagSecret(word, capture) &&
+      !tagSet.has(normalize(word)) &&
+      word.length > 2,
+    )
     .slice(0, 3);
 }
 
-function shortTitle(capture: CaptureRecord, language: Language): string {
+function shortTitle(capture: CaptureRecord, language: Language, knownTags: string[] = []): string {
   // Prefer the start of the user's own summary so the question stays meaningful.
   const lead = capture.summary.trim().split(/[.!?]/)[0].trim().split(/\s+/).slice(0, 4).join(' ');
   if (lead) return lead.slice(0, 40);
-  const words = topicWords(capture);
+  const words = topicWords(capture, knownTags);
   if (words.length) return words.slice(0, 2).join(' ');
-  return language === 'vi' ? 'ký ức này' : 'this memory';
+  return t(language, 'thisMemory');
 }
 
-/** Build at most 5 relevant, answerable questions from the given captures. */
+/**
+ * Build at most 5 relevant, answerable questions from the given captures.
+ * `knownTags` keeps tag names out of the questions (Ask by tag owns them) and
+ * `recentQuestions` prevents re-offering something already in the history.
+ * `online` is kept for call-site compatibility; tag-total questions are no
+ * longer generated here.
+ */
 export function suggestQuestions(
   captures: CaptureRecord[],
   language: Language,
-  online = false,
+  _online = false,
+  knownTags: string[] = [],
+  recentQuestions: string[] = [],
 ): Suggestion[] {
   const active = captures.filter((capture) => capture.retentionState !== 'trashed');
   if (!active.length) return [];
@@ -43,10 +62,11 @@ export function suggestQuestions(
   );
   const candidates: Suggestion[] = [];
   const seen = new Set<string>();
+  const recent = new Set(recentQuestions.map((question) => normalize(question)));
 
   const add = (question: string, captureId?: string) => {
-    const key = question.toLocaleLowerCase();
-    if (!question.trim() || seen.has(key)) return;
+    const key = normalize(question);
+    if (!question.trim() || seen.has(key) || recent.has(key)) return;
     seen.add(key);
     candidates.push({ question, captureId });
   };
@@ -55,8 +75,8 @@ export function suggestQuestions(
   if (expiry) {
     add(
       language === 'vi'
-        ? `Hạn dùng của ${shortTitle(expiry, language)} là khi nào?`
-        : `When does ${shortTitle(expiry, language)} expire?`,
+        ? `Hạn dùng của ${shortTitle(expiry, language, knownTags)} là khi nào?`
+        : `When does ${shortTitle(expiry, language, knownTags)} expire?`,
       expiry.id,
     );
   }
@@ -69,8 +89,8 @@ export function suggestQuestions(
   if (amount) {
     add(
       language === 'vi'
-        ? `Tổng tiền ${shortTitle(amount, language)} là bao nhiêu?`
-        : `How much was ${shortTitle(amount, language)}?`,
+        ? `Tổng tiền ${shortTitle(amount, language, knownTags)} là bao nhiêu?`
+        : `How much was ${shortTitle(amount, language, knownTags)}?`,
       amount.id,
     );
   }
@@ -81,7 +101,7 @@ export function suggestQuestions(
     ),
   );
   if (credential) {
-    const topic = topicWords(credential)[0] || (language === 'vi' ? 'wifi' : 'wifi');
+    const topic = topicWords(credential, knownTags)[0] || 'wifi';
     add(
       language === 'vi'
         ? `Mật khẩu ${topic} là gì?`
@@ -90,33 +110,22 @@ export function suggestQuestions(
     );
   }
 
-  const voice = sorted.find((capture) => capture.type === 'voice' && topicWords(capture).length);
+  const voice = sorted.find((capture) => capture.type === 'voice' && topicWords(capture, knownTags).length);
   if (voice) {
     add(
       language === 'vi'
-        ? `Tôi đã nói gì về ${topicWords(voice)[0]}?`
-        : `What did I say about ${topicWords(voice)[0]}?`,
+        ? `Tôi đã nói gì về ${topicWords(voice, knownTags)[0]}?`
+        : `What did I say about ${topicWords(voice, knownTags)[0]}?`,
       voice.id,
     );
   }
 
-  // A tag total only makes sense online (synthesis needs cloud help).
-  if (online) {
-    const tagCount = new Map<string, number>();
-    active.forEach((capture) => (capture.tags || []).forEach((tag) => tagCount.set(tag, (tagCount.get(tag) || 0) + 1)));
-    const busyTag = Array.from(tagCount.entries()).sort((a, b) => b[1] - a[1])[0];
-    if (busyTag && busyTag[1] >= 2) {
-      add(
-        language === 'vi'
-          ? `Tổng chi phí #${busyTag[0]} của tôi?`
-          : `Total my #${busyTag[0]} spending?`,
-      );
-    }
-  }
+  // Tag questions live only in the dedicated "Ask by tag" rail below these
+  // chips — never duplicate a tag as a question here.
 
   for (const capture of sorted) {
     if (candidates.length >= 5) break;
-    const words = topicWords(capture);
+    const words = topicWords(capture, knownTags);
     if (!words.length) continue;
     add(
       language === 'vi'

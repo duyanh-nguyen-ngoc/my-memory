@@ -69,7 +69,7 @@ export function SourceBadge({
     return (
       <span
         title={hint}
-        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${SOURCE_STYLE[source]}`}
+        className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold uppercase tracking-wide ${SOURCE_STYLE[source]}`}
       >
         <SourceIcon source={source} /> {label}
       </span>
@@ -82,12 +82,12 @@ export function SourceBadge({
         onClick={() => setOpen((value) => !value)}
         aria-expanded={open}
         aria-label={`${label}: ${hint}`}
-        className={`inline-flex min-h-11 items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide ${SOURCE_STYLE[source]}`}
+        className={`inline-flex min-h-11 items-center gap-1 rounded-full px-2 py-0.5 text-xs font-bold uppercase tracking-wide ${SOURCE_STYLE[source]}`}
       >
         <SourceIcon source={source} /> {label}
       </button>
       {open && (
-        <span className="w-full rounded-lg bg-surface2 px-2 py-1 text-[11px] normal-case tracking-normal text-ink2">
+        <span className="w-full rounded-lg bg-surface2 px-2 py-1 text-xs normal-case tracking-normal text-ink2">
           {hint}
         </span>
       )}
@@ -134,7 +134,7 @@ export default function Hud({
           <span className="h-2 w-2 animate-pulse-dot rounded-full bg-teal" />
           <span className="text-xs font-bold uppercase tracking-wider text-ink2">{t(language, 'hud')}</span>
         </div>
-        <div className="flex flex-wrap items-center justify-end gap-2.5 text-[11px] font-semibold text-ink2">
+        <div className="flex flex-wrap items-center justify-end gap-2.5 text-xs font-semibold text-ink2">
           <span className={onDeviceCalls ? 'text-teal' : ''}>
             {onDeviceCalls} {t(language, 'hudOnDevice')}
           </span>
@@ -148,7 +148,7 @@ export default function Hud({
         </div>
       </button>
 
-      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 text-[11px] text-ink2">
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-2 border-t border-line pt-2 text-xs text-ink2">
         <span className="inline-flex items-center gap-1 font-semibold text-teal">
           <ShieldCheck size={13} /> {t(language, 'guarantee')}
           {keptCount > 0 && ` · ${t(language, 'keptSafe')}: ${keptCount}`}
@@ -157,7 +157,7 @@ export default function Hud({
       </div>
 
       {demoMode && (
-        <p className="mt-2 rounded-lg bg-accent-soft px-2 py-1.5 text-[11px] leading-snug text-accent">
+        <p className="mt-2 rounded-lg bg-accent-soft px-2 py-1.5 text-xs leading-snug text-accent">
           {t(language, 'demoBanner')}
         </p>
       )}
@@ -165,9 +165,9 @@ export default function Hud({
         <div className="mt-3 space-y-2.5 border-t border-line pt-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-surface2 px-3 py-2">
             <div className="min-w-0 flex-1">
-              <p className="text-[11px] font-bold text-ink2">{t(language, 'hudSelfCheckTitle')}</p>
+              <p className="text-xs font-bold text-ink2">{t(language, 'hudSelfCheckTitle')}</p>
               {selfCheck ? (
-                <p className="mt-0.5 text-[11px] font-semibold text-teal">
+                <p className="mt-0.5 text-xs font-semibold text-teal">
                   {t(language, 'hudSelfCheckResult', {
                     g: selfCheck.inCorpusGrounded,
                     gt: selfCheck.inCorpusTotal,
@@ -177,7 +177,7 @@ export default function Hud({
                   })}
                 </p>
               ) : (
-                <p className="mt-0.5 flex items-center gap-1 text-[11px] text-ink3">
+                <p className="mt-0.5 flex items-center gap-1 text-xs text-ink3">
                   <Lock size={11} /> {t(language, 'privacyProofLine')}
                 </p>
               )}
@@ -186,14 +186,14 @@ export default function Hud({
               type="button"
               onClick={() => void triggerSelfCheck()}
               disabled={checking}
-              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line2 bg-canvas px-3 text-[11px] font-bold text-ink hover:border-accent disabled:opacity-50"
+              className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-line2 bg-canvas px-3 text-xs font-bold text-ink hover:border-accent disabled:opacity-50"
             >
               <Play size={12} /> {checking ? t(language, 'hudSelfCheckRunning') : t(language, 'hudSelfCheckRun')}
             </button>
           </div>
 
           <div className="no-scrollbar max-h-52 space-y-1.5 overflow-y-auto">
-            {events.length === 0 && <p className="text-[11px] text-ink3">—</p>}
+            {events.length === 0 && <p className="text-xs text-ink3">—</p>}
             {events.map((event) => {
               const modeTag = callModeLabel(language, event.callMode);
               return (
@@ -201,17 +201,17 @@ export default function Hud({
                   <div className="flex items-center justify-between gap-2">
                     <div className="flex min-w-0 items-center gap-2">
                       <SourceIcon source={event.source} />
-                      <span className="truncate text-[11px] font-semibold text-ink2">{event.label}</span>
+                      <span className="truncate text-xs font-semibold text-ink2">{event.label}</span>
                       {modeTag && (
-                        <span className="shrink-0 rounded-full border border-line bg-canvas px-1.5 py-0.5 font-mono text-[10px] font-bold text-ink3">
+                        <span className="shrink-0 rounded-full border border-line bg-canvas px-1.5 py-0.5 font-mono text-xxs font-bold text-ink3">
                           {modeTag}
                         </span>
                       )}
                     </div>
-                    <span className="shrink-0 font-mono text-[11px] text-ink3">{event.latencyMs} ms</span>
+                    <span className="shrink-0 font-mono text-xs text-ink3">{event.latencyMs} ms</span>
                   </div>
                   {event.detail && (
-                    <p className="mt-0.5 truncate pl-5 text-[11px] text-ink3" title={event.detail}>
+                    <p className="mt-0.5 truncate pl-5 text-xs text-ink3" title={event.detail}>
                       {event.detail}
                     </p>
                   )}

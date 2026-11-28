@@ -1,5 +1,5 @@
 import type { AnswerResult, CaptureRecord, Language } from '../types';
-import { t } from './i18n';
+import { localeForLanguage, t } from './i18n';
 import { contentWords, normalize } from './embeddings';
 
 /** Deterministic, local-only spending totals. No model call, no network. */
@@ -15,7 +15,7 @@ export interface Amount {
 }
 
 function formatAmount(value: number, language: Language): string {
-  const formatted = new Intl.NumberFormat(language === 'vi' ? 'vi-VN' : 'en-US').format(value);
+  const formatted = new Intl.NumberFormat(localeForLanguage(language)).format(value);
   return `${formatted} VND`;
 }
 

@@ -329,6 +329,28 @@ because the single word "photo" was enough to clear the retrieval threshold.
   future is rejected; `file.lastModified` with the same sentinel is also
   rejected, falling back to the current time.
 
+### Ask suggestions no longer duplicate tags (2026-11-26)
+
+The Ask discovery area has one question-chips block ("From your memories") and
+one tag-chips block ("Ask by tag"). Tag names used to appear in **both**: the
+online `Total my #tag spending?` chip and `What did I say about <tag>?` were
+generated from tags, then the same tag rendered again in the tag rail.
+
+`suggestQuestions` now takes `knownTags` and `recentQuestions`: tag names are
+excluded from `topicWords`, the tag-total question was removed, and recent
+questions are not re-offered. Ask passes the tag rail's tags; the detail-sheet
+suggestion helper passes the capture's own tags, so `#` chips stay in the tag
+rail only.
+
+### Single query input (2026-11-26)
+
+The desktop top bar used to carry a "Search memories… (Ctrl/⌘K)" field that
+only forwarded its query to the Ask tab and submitted it there — a second,
+duplicate query box beside Ask's own input. The top bar now shows only the
+quick-capture (+Photo/+Record/+Note) and language buttons; the Ask page input
+is the single place to ask. Ctrl/⌘K now focuses that input. The unused
+`topSearchPlaceholder` EN/VI strings were removed.
+
 Prototype elements that are deliberately not implemented: GPS/camera EXIF
 fields, an Ask microphone, invented confidence or neural-index badges,
 encrypted-trash wording, bulk Empty Trash, invented structured fields,

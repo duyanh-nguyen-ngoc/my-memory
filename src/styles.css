@@ -1,23 +1,77 @@
 @import 'tailwindcss';
 
+/* Raw tokens live outside @theme so the dark media query can swap them while
+   every generated utility keeps pointing at the same --color-* theme tokens. */
+:root {
+  --mm-canvas: #fffdf8;
+  --mm-bg: #f6f1e7;
+  --mm-surface2: #fbf6ec;
+  --mm-ink: #1c1710;
+  --mm-ink2: #5c5344;
+  --mm-ink3: #756a58;
+  --mm-line: #e2d7c3;
+  --mm-line2: #cdbd9c;
+
+  --mm-accent: #a63500;
+  --mm-accent-soft: #fdeadd;
+  --mm-teal: #14705c;
+  --mm-teal-soft: #e0f0ea;
+  --mm-gold: #785600;
+  --mm-gold-soft: #fbf0cd;
+  --mm-danger: #b3372a;
+  --mm-danger-soft: #fbe7e2;
+
+  /* Solid variants keep white button labels legible; in dark mode the main
+     --mm-* chromatic values brighten for text while these stay dark. */
+  --mm-accent-solid: #a63500;
+  --mm-teal-solid: #14705c;
+  --mm-gold-solid: #785600;
+  --mm-danger-solid: #b3372a;
+}
+
 @theme {
-  --color-canvas: #fffdf8;
-  --color-bg: #f6f1e7;
-  --color-surface2: #fbf6ec;
-  --color-ink: #1c1710;
-  --color-ink2: #5c5344;
-  --color-ink3: #756a58;
-  --color-line: #e2d7c3;
-  --color-line2: #cdbd9c;
-  --color-accent: #a63500;
-  --color-accent-bright: #e4571e;
-  --color-accent-soft: #fdeadd;
-  --color-teal: #14705c;
-  --color-teal-soft: #e0f0ea;
-  --color-gold: #785600;
-  --color-gold-soft: #fbf0cd;
-  --color-danger: #b3372a;
-  --color-danger-soft: #fbe7e2;
+  --color-canvas: var(--mm-canvas);
+  --color-bg: var(--mm-bg);
+  --color-surface2: var(--mm-surface2);
+  --color-ink: var(--mm-ink);
+  --color-ink2: var(--mm-ink2);
+  --color-ink3: var(--mm-ink3);
+  --color-line: var(--mm-line);
+  --color-line2: var(--mm-line2);
+  --color-accent: var(--mm-accent);
+  --color-accent-soft: var(--mm-accent-soft);
+  --color-teal: var(--mm-teal);
+  --color-teal-soft: var(--mm-teal-soft);
+  --color-gold: var(--mm-gold);
+  --color-gold-soft: var(--mm-gold-soft);
+  --color-danger: var(--mm-danger);
+  --color-danger-soft: var(--mm-danger-soft);
+
+  /* Tokenized type scale (size + explicit line-height). text-base stays
+     16px so iOS Safari does not zoom inputs on focus. */
+  --text-xxs: 10px;
+  --text-xxs--line-height: 14px;
+  --text-xs: 11px;
+  --text-xs--line-height: 15px;
+  --text-sm: 12px;
+  --text-sm--line-height: 17px;
+  --text-md: 13px;
+  --text-md--line-height: 18px;
+  --text-lg: 14px;
+  --text-lg--line-height: 20px;
+  --text-base: 16px;
+  --text-base--line-height: 24px;
+  --text-xl: 18px;
+  --text-xl--line-height: 26px;
+  --text-2xl: 22px;
+  --text-2xl--line-height: 28px;
+  --text-3xl: 26px;
+  --text-3xl--line-height: 32px;
+  --text-4xl: 30px;
+  --text-4xl--line-height: 36px;
+  --text-5xl: 34px;
+  --text-5xl--line-height: 40px;
+
   /* Self-host via @font-face in /public if desired; no remote font requests. */
   --font-sans: system-ui, -apple-system, 'Segoe UI', sans-serif;
   --font-serif: Georgia, 'Times New Roman', serif;
@@ -107,6 +161,62 @@ button {
 :where(button, a, [tabindex]):focus-visible {
   outline: 2px solid var(--color-accent);
   outline-offset: 2px;
+}
+
+/* OS-driven dark mode only: no toggle and no dark: variants in components. */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --mm-canvas: #1a160e;
+    --mm-bg: #131009;
+    --mm-surface2: #221d13;
+    --mm-ink: #f4ecdc;
+    --mm-ink2: #cbbfa8;
+    --mm-ink3: #a89a80;
+    --mm-line: #3a3223;
+    --mm-line2: #544632;
+
+    --mm-accent: #ff9a6b;
+    --mm-accent-soft: #3a2418;
+    --mm-teal: #7ce0c2;
+    --mm-teal-soft: #14332a;
+    --mm-gold: #e8c274;
+    --mm-gold-soft: #332810;
+    --mm-danger: #ff9f90;
+    --mm-danger-soft: #3a201b;
+
+    --mm-accent-solid: #c14a18;
+    --mm-teal-solid: #1b8068;
+    --mm-gold-solid: #986d00;
+    --mm-danger-solid: #c44333;
+  }
+
+  /* Solid chromatic *buttons* keep white labels; plain bg-accent/teal/gold
+     dots and progress bars stay bright. The brighter --color-* values above
+     remain the text/border/focus colors on dark surfaces. */
+  .text-white.bg-accent,
+  .text-white.hover\:bg-accent:hover,
+  .text-white.hover\:bg-accent\/90:hover {
+    background-color: var(--mm-accent-solid);
+  }
+  .text-white.bg-teal,
+  .text-white.hover\:bg-teal:hover,
+  .text-white.hover\:bg-teal\/90:hover {
+    background-color: var(--mm-teal-solid);
+  }
+  .text-white.bg-gold,
+  .text-white.hover\:bg-gold:hover {
+    background-color: var(--mm-gold-solid);
+  }
+  .text-white.bg-danger,
+  .text-white.hover\:bg-danger:hover {
+    background-color: var(--mm-danger-solid);
+  }
+
+  /* Modal/sheet scrims use bg-ink/50; keep them dark even though --mm-ink
+     becomes light for inverted panels. */
+  .bg-ink\/50 {
+    background-color: rgb(19 16 9 / 0.72);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {

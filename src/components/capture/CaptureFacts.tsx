@@ -29,18 +29,18 @@ export default function CaptureFacts({ capture, language, onUpdateTags, showProt
 
   return (
     <div className="rounded-2xl border border-line bg-surface2 p-4">
-      <h2 className="text-[13px] font-bold">{t(language, 'whatWeFound')}</h2>
-      <p className="mt-2 font-serif text-[14px] font-semibold leading-snug">“{capture.summary}”</p>
+      <h2 className="text-md font-bold">{t(language, 'whatWeFound')}</h2>
+      <p className="mt-2 font-serif text-lg font-semibold leading-snug">“{capture.summary}”</p>
       {capture.derivedText && (
-        <p className="mt-2 border-t border-line pt-2 font-mono text-[11px] leading-relaxed text-ink2">
+        <p className="mt-2 border-t border-line pt-2 font-mono text-xs leading-relaxed text-ink2">
           {capture.derivedText}
         </p>
       )}
       {entityChips.length > 0 && (
         <div className="mt-3 border-t border-line pt-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-[11px] font-bold text-ink2">{t(language, 'tapWordToTag')}</span>
-            <span className="rounded-full border border-line bg-canvas px-2 py-0.5 text-[11px] font-bold uppercase tracking-wide text-ink3">
+            <span className="text-xs font-bold text-ink2">{t(language, 'tapWordToTag')}</span>
+            <span className="rounded-full border border-line bg-canvas px-2 py-0.5 text-xs font-bold uppercase tracking-wide text-ink3">
               {t(language, 'autoBadge')}
             </span>
           </div>
@@ -67,7 +67,7 @@ export default function CaptureFacts({ capture, language, onUpdateTags, showProt
                   <span
                     key={label}
                     title={hint}
-                    className={`inline-flex max-w-full items-center gap-1 rounded-lg border px-2 py-1.5 text-[11px] font-semibold ${tone}`}
+                    className={`inline-flex max-w-full items-center gap-1 rounded-lg border px-2 py-1.5 text-xs font-semibold ${tone}`}
                   >
                     {state === 'add' ? <Plus size={11} /> : state === 'tagged' ? <Check size={11} /> : <Lock size={11} />}
                     <span className="truncate">#{label}</span>
@@ -85,7 +85,7 @@ export default function CaptureFacts({ capture, language, onUpdateTags, showProt
                   }}
                   title={hint}
                   aria-label={state === 'tagged' ? t(language, 'ariaEntityTagged', { tag: label }) : t(language, 'ariaAddEntityTag', { tag: label })}
-                  className={`inline-flex min-h-11 max-w-full items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold ${tone}`}
+                  className={`inline-flex min-h-11 max-w-full items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold ${tone}`}
                 >
                   {state === 'add' ? <Plus size={11} /> : state === 'tagged' ? <Check size={11} /> : <Lock size={11} />}
                   <span className="truncate">#{label}</span>
@@ -94,19 +94,19 @@ export default function CaptureFacts({ capture, language, onUpdateTags, showProt
             })}
           </div>
           {entityChips.some((chip) => chip.state === 'sensitive') && (
-            <p className="mt-2 flex items-center gap-1 text-[11px] text-ink3">
+            <p className="mt-2 flex items-center gap-1 text-xs text-ink3">
               <Lock size={11} /> {t(language, 'lockedReason')}
             </p>
           )}
         </div>
       )}
       {captureExpiry(capture) && (
-        <p className="mt-3 text-[11px] font-bold text-gold">
-          {language === 'vi' ? 'Hạn dùng' : 'Expiry'}: {captureExpiry(capture)}
+        <p className="mt-3 text-xs font-bold text-gold">
+          {t(language, 'expiryLabel')}: {captureExpiry(capture)}
         </p>
       )}
       {showProtected && capture.protectedReason && (
-        <p className="mt-3 inline-flex items-center gap-1 text-[11px] font-bold text-teal">
+        <p className="mt-3 inline-flex items-center gap-1 text-xs font-bold text-teal">
           <ShieldCheck size={12} /> {t(language, 'alwaysProtected')} · {capture.protectedReason}
         </p>
       )}

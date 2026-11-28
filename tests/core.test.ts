@@ -35,6 +35,8 @@ import { runLocalSelfCheck } from '../src/lib/selfcheck';
 import { mergeRemoteMetadata } from '../src/lib/metadataSync';
 import { validExpiry, captureExpiry, formatExpiry } from '../src/lib/expiry';
 import { settings } from '../src/lib/config';
+import { thumbnailFor } from '../src/lib/thumbnails';
+import { DATE_OPTIONS, daysLeft, typeLabel } from '../src/lib/uiFormat';
 
 async function makeCapture(
   overrides: Partial<CaptureRecord> & Pick<CaptureRecord, 'id' | 'type' | 'summary'>,
@@ -803,11 +805,26 @@ describe('local Ask suggestions', () => {
     for (const q of questions) assert.doesNotMatch(q.question, /songhong2024/);
   });
 
-  it('only adds a tag-total question when online', async () => {
-    const a = await makeCapture({ id: 'a', type: 'note', summary: 'Lunch', tags: ['lunch'] });
-    const b = await makeCapture({ id: 'b', type: 'note', summary: 'Lunch 2', tags: ['lunch'] });
-    assert.equal(suggestQuestions([a, b], 'en', false).some((q) => /total/i.test(q.question)), false);
-    assert.equal(suggestQuestions([a, b], 'en', true).some((q) => /total/i.test(q.question)), true);
+  it('never repeats a tag as a suggestion or re-offers a recent question', async () => {
+    const tagged = await makeCapture({
+      id: 'tagged',
+      type: 'note',
+      summary: 'Cafe menu price list',
+      entities: ['menu', 'cafe'],
+      tags: ['sample', 'myphoto'],
+    });
+    const second = await makeCapture({
+      id: 'second',
+      type: 'note',
+      summary: 'Buy medicine for mum',
+      entities: ['medicine', 'mum'],
+    });
+    const all = suggestQuestions([tagged, second], 'en', true, ['sample', 'myphoto']);
+    assert.equal(all.some((q) => /#|sample|myphoto/i.test(q.question)), false);
+    assert.equal(all.some((q) => /total/i.test(q.question)), false);
+    assert.ok(all.length > 0);
+    const recent = suggestQuestions([tagged, second], 'en', false, [], [all[0].question]);
+    assert.equal(recent.some((q) => q.question === all[0].question), false);
   });
 
   it('produces Vietnamese questions and no hardcoded demo phrases', async () => {
@@ -902,5 +919,30 @@ describe('local self-check and call-mode provenance', () => {
     assert.equal(shouldRetryCloudFallback(new Error('Cloud extraction timed out after 30000 ms')), true);
     assert.equal(shouldRetryCloudFallback(new Error('403 App Check token missing')), false);
     assert.equal(shouldRetryCloudFallback(new Error('Failed to fetch')), false);
+  });
+});
+
+describe('shared UI helpers', () => {
+  it('uses a small thumbnail for photos and never substitutes one for other types', () => {
+    const base = { id: 'cap_1', type: 'photo' as const, summary: 'Receipt' } as CaptureRecord;
+    assert.equal(thumbnailFor({ ...base, thumbnail: 'data:image/jpeg;base64,small', originalRef: 'data:image/jpeg;base64,big' }), 'data:image/jpeg;base64,small');
+    assert.equal(thumbnailFor({ ...base, originalRef: 'data:image/svg+xml,seed' }), 'data:image/svg+xml,seed');
+    assert.equal(thumbnailFor({ ...base, type: 'voice', thumbnail: 'x', originalRef: 'y' }), undefined);
+    assert.equal(thumbnailFor({ ...base, type: 'note' }), undefined);
+  });
+
+  it('computes trash days left from purgeAt with a fallback', () => {
+    const capture = { id: 'cap_2', type: 'note' as const, summary: 'Note' } as CaptureRecord;
+    assert.equal(daysLeft(capture, 30), 30);
+    const future = new Date(Date.now() + 3 * 86_400_000).toISOString();
+    assert.equal(daysLeft({ ...capture, purgeAt: future }, 30), 3);
+    const past = new Date(Date.now() - 86_400_000).toISOString();
+    assert.equal(daysLeft({ ...capture, purgeAt: past }, 30), 0);
+  });
+
+  it('shares type labels and date filter options', () => {
+    assert.ok(typeLabel('en', 'photo').length > 0);
+    assert.ok(typeLabel('vi', 'note').length > 0);
+    assert.deepEqual(DATE_OPTIONS.map((option) => option.value), ['all', 'week', 'month', 'year', 'older']);
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, Fingerprint, Languages, X } from 'lucide-react';
 import type {
   AuthSession,
@@ -53,6 +53,7 @@ import { applyDecision, hasPendingExpiryReview, moveToTrash, purgeExpiredTrash, 
 import { computeTagGroups, rebuildSearchText } from './lib/tags';
 import { filterByTags, toggleTagSelection } from './lib/tagOptions';
 import { t } from './lib/i18n';
+import { makeThumbnail } from './lib/thumbnails';
 import Onboarding from './components/Onboarding';
 import SignInGate from './components/SignInGate';
 import BottomNav from './components/BottomNav';
@@ -67,11 +68,28 @@ import DetailSheet from './components/DetailSheet';
 import Hud from './components/Hud';
 import Toast from './components/Toast';
 import CloudExtractDialog from './components/CloudExtractDialog';
+import SensitiveCloudDialog from './components/SensitiveCloudDialog';
 
 interface ToastState {
   message: string;
   undo?: () => void;
 }
+
+interface CloudExtractState {
+  consent: boolean;
+  dialogOpen: boolean;
+  pendingCapture: CaptureRecord | null;
+  reExtracting: boolean;
+  error: string | null;
+}
+
+const CLOUD_EXTRACT_INITIAL: CloudExtractState = {
+  consent: false,
+  dialogOpen: false,
+  pendingCapture: null,
+  reExtracting: false,
+  error: null,
+};
 
 export default function App() {
   const [ready, setReady] = useState(false);
@@ -88,12 +106,16 @@ export default function App() {
   const [recentQuestions, setRecentQuestions] = useState<string[]>([]);
   const [technicalDetails, setTechnicalDetails] = useState(false);
   const [previewEnabled, setPreviewEnabled] = useState(false);
-  const [cloudExtractConsent, setCloudExtractConsent] = useState(false);
-  const [cloudConsentOpen, setCloudConsentOpen] = useState(false);
-  const [pendingReExtractCapture, setPendingReExtractCapture] = useState<CaptureRecord | null>(null);
-  const [reExtracting, setReExtracting] = useState(false);
-  const [reExtractError, setReExtractError] = useState<string | null>(null);
+  // One machine instead of five independent hooks: every transition below is a
+  // single patch, so the consent dialog, pending target and error stay in sync.
+  const [cloud, setCloud] = useState<CloudExtractState>(CLOUD_EXTRACT_INITIAL);
+  const patchCloud = (patch: Partial<CloudExtractState>) =>
+    setCloud((prev) => ({ ...prev, ...patch }));
   const [toast, setToast] = useState<ToastState | null>(null);
+  const [sensitiveConfirm, setSensitiveConfirm] = useState<{
+    captures: CaptureRecord[];
+    resolve: (allowed: boolean) => void;
+  } | null>(null);
   const [busy, setBusy] = useState(false);
   const [askSeed, setAskSeed] = useState<string | undefined>(undefined);
   const [askCaptureId, setAskCaptureId] = useState<string | undefined>(undefined);
@@ -147,16 +169,22 @@ export default function App() {
         nextSuggested.length !== prevSuggested.length ||
         nextSuggested.some((item, idx) => item !== prevSuggested[idx]);
       if (changed) {
-        const nextRecord: CaptureRecord = {
+        updatedCaptures.push({
           ...capture,
           suggestedTags: nextSuggested.length ? nextSuggested : undefined,
-        };
-        updatedCaptures.push(nextRecord);
-        await saveCapture(nextRecord).catch((err) => console.warn('[store] save suggestedTags failed', err));
+        });
       }
     }
     if (updatedCaptures.length) {
-      setCaptures((prev) => prev.map((c) => updatedCaptures.find((u) => u.id === c.id) || c));
+      // One await for the whole batch: interactions should not get slower as the
+      // library grows (IndexedDB writes are independent, so run them together).
+      await Promise.all(
+        updatedCaptures.map((record) =>
+          saveCapture(record).catch((err) => console.warn('[store] save suggestedTags failed', err)),
+        ),
+      );
+      const byId = new Map(updatedCaptures.map((u) => [u.id, u]));
+      setCaptures((prev) => prev.map((c) => byId.get(c.id) || c));
     }
   };
 
@@ -275,7 +303,7 @@ export default function App() {
     setRecentQuestions(savedRecentQuestions);
     setTechnicalDetails(savedTechnical);
     setPreviewEnabled(savedPreview);
-    setCloudExtractConsent(savedCloudExtract);
+    patchCloud({ consent: savedCloudExtract });
 
     const fresh = scanForProposals(workspaceCaptures, settings.duplicateThreshold, currentProposals).map((p) => ({
       ...p,
@@ -340,19 +368,36 @@ export default function App() {
     }
   };
 
-  const handleAuthenticated = async (nextSession: AuthSession) => {
-    await setMeta('activeAuthSession', nextSession).catch((err) =>
-      console.warn('[store] save activeAuthSession failed', err),
-    );
+  /** All per-session view state is reset in one place (sign-in and sign-out). */
+  const resetSessionState = () => {
     setTab('memories');
     setSelectedId(null);
     setInspectedId(null);
     setDetailOrder([]);
     setToast(null);
+    setSensitiveConfirm(null);
     setSuggestionsOpen(false);
     setTypeFilter('all');
     setDateFilter('all');
     setGroupByTag(false);
+    setActiveTags([]);
+    setCaptures([]);
+    setProposals([]);
+    setHudEvents([]);
+    setTagGroups([]);
+    setDismissedTagGroups([]);
+    setRenamedTagGroups({});
+    setRecentQuestions([]);
+    setTechnicalDetails(false);
+    setCloud(CLOUD_EXTRACT_INITIAL);
+    activeUidRef.current = undefined;
+  };
+
+  const handleAuthenticated = async (nextSession: AuthSession) => {
+    await setMeta('activeAuthSession', nextSession).catch((err) =>
+      console.warn('[store] save activeAuthSession failed', err),
+    );
+    resetSessionState();
     await loadWorkspaceForSession(nextSession);
   };
 
@@ -360,27 +405,7 @@ export default function App() {
     await setMeta('activeAuthSession', null).catch(() => undefined);
     await signOutFirebase();
     setSession(null);
-    setCaptures([]);
-    setProposals([]);
-    setHudEvents([]);
-    setTagGroups([]);
-    setSuggestionsOpen(false);
-    setDismissedTagGroups([]);
-    setRenamedTagGroups({});
-    setRecentQuestions([]);
-    setTechnicalDetails(false);
-    setCloudExtractConsent(false);
-    setCloudConsentOpen(false);
-    setPendingReExtractCapture(null);
-    setActiveTags([]);
-    setTypeFilter('all');
-    setDateFilter('all');
-    setGroupByTag(false);
-    activeUidRef.current = undefined;
-    setSelectedId(null);
-    setInspectedId(null);
-    setDetailOrder([]);
-    setToast(null);
+    resetSessionState();
   };
 
   const handleDeleteAccount = async () => {
@@ -397,7 +422,7 @@ export default function App() {
   const handleCapture = async (request: ExtractionRequest) => {
     setBusy(true);
     try {
-      const result = await extractCapture(request, { allowCloudExtract: cloudExtractConsent });
+      const result = await extractCapture(request, { allowCloudExtract: cloud.consent });
       const extraction = result.extraction;
       const unextracted = Boolean(result.error);
       const trimmedText = request.text?.trim() || '';
@@ -406,7 +431,7 @@ export default function App() {
           ? extraction?.summary ||
             trimmedText.replace(/^[.!?\s]+/, '').split(/[.!?]/)[0]?.trim().slice(0, 80) ||
             trimmedText.slice(0, 80)
-          : 'Unextracted capture — original kept on device';
+          : t(language, 'unextractedCapture');
       const searchable = [
         extraction?.summary || '',
         ...(extraction?.entities || []),
@@ -414,7 +439,9 @@ export default function App() {
       ].join(' ');
       const uid = session?.uid;
       const syncUid = session?.mode === 'google' ? uid : undefined;
-      const resolvedSummary = unextracted ? fallbackNoteSummary : extraction?.summary || 'Capture';
+      const resolvedSummary = unextracted
+        ? fallbackNoteSummary
+        : extraction?.summary || t(language, 'captureFallbackTitle');
       const resolvedEntities = extraction?.entities || [];
       const protectedReason = await detectProtection(
         {
@@ -425,6 +452,8 @@ export default function App() {
         },
         request.imageDataUrl,
       );
+      // Generated once from the original; the full-resolution blob is untouched.
+      const thumbnail = request.imageDataUrl ? await makeThumbnail(request.imageDataUrl) : undefined;
       const capture: CaptureRecord = {
         id: `cap_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
         type: request.type,
@@ -437,6 +466,7 @@ export default function App() {
         retentionState: protectedReason ? 'protected' : 'active',
         ...(protectedReason ? { protectedReason } : {}),
         originalRef: request.imageDataUrl,
+        ...(thumbnail ? { thumbnail } : {}),
         audioBlob: request.audioBlob,
         audioMimeType: request.audioMimeType,
         derivedText: trimmedText || undefined,
@@ -464,7 +494,7 @@ export default function App() {
         extractErrorText(result.error),
         result.callMode,
       );
-      if (cloudExtractConsent && result.error) {
+      if (cloud.consent && result.error) {
         setToast({
           message: t(language, 'cloudExtractFailed', {
             msg: extractErrorText(result.error) || 'Unknown error',
@@ -490,7 +520,8 @@ export default function App() {
     const answerOptions = {
       language,
       onSensitiveCloudConfirm: getServices().ai
-        ? async () => window.confirm(t(language, 'sensitiveCloudPrompt'))
+        ? (sources: CaptureRecord[]) =>
+            new Promise<boolean>((resolve) => setSensitiveConfirm({ captures: sources, resolve }))
         : undefined,
     };
     // A question that only names a tag ("What do I have about Casanos?") is a
@@ -679,22 +710,27 @@ export default function App() {
     const selectedSet = new Set(selectedIds);
     const updatedMap = new Map<string, CaptureRecord>();
 
-    for (const capture of captures) {
-      if (!selectedSet.has(capture.id)) continue;
-      const existing = capture.tags || [];
-      const nextTags = existing.some((tag) => normalize(tag) === normLabel)
-        ? existing
-        : [...existing, label];
-      const nextSuggested = (capture.suggestedTags || []).filter((s) => normalize(s) !== normalize(group.label));
-      const updated: CaptureRecord = {
-        ...capture,
-        tags: nextTags,
-        suggestedTags: nextSuggested.length ? nextSuggested : undefined,
-        embedding: await embed(rebuildSearchText({ ...capture, tags: nextTags }) || 'capture'),
-      };
-      await saveCapture(updated).catch((err) => console.warn('[store] accept tag group failed', err));
-      updatedMap.set(updated.id, updated);
-    }
+    const accepted = captures.filter((capture) => selectedSet.has(capture.id));
+    const updatedRecords = await Promise.all(
+      accepted.map(async (capture) => {
+        const existing = capture.tags || [];
+        const nextTags = existing.some((tag) => normalize(tag) === normLabel)
+          ? existing
+          : [...existing, label];
+        const nextSuggested = (capture.suggestedTags || []).filter(
+          (s) => normalize(s) !== normalize(group.label),
+        );
+        const updated: CaptureRecord = {
+          ...capture,
+          tags: nextTags,
+          suggestedTags: nextSuggested.length ? nextSuggested : undefined,
+          embedding: await embed(rebuildSearchText({ ...capture, tags: nextTags }) || 'capture'),
+        };
+        await saveCapture(updated).catch((err) => console.warn('[store] accept tag group failed', err));
+        return updated;
+      }),
+    );
+    for (const updated of updatedRecords) updatedMap.set(updated.id, updated);
 
     const nextCaptures = captures.map((c) => updatedMap.get(c.id) || c);
     setCaptures(nextCaptures);
@@ -740,18 +776,14 @@ export default function App() {
   };
 
   const openDetail = (capture: CaptureRecord, order?: string[]) => {
-    setReExtractError(null);
+    patchCloud({ error: null });
     setSelectedId(capture.id);
     setDetailOrder(order && order.length ? order : [capture.id]);
   };
 
   const askAbout = (capture: CaptureRecord, question?: string) => {
     setSelectedId(null);
-    const resolved =
-      question?.trim() ||
-      (language === 'vi'
-        ? `Chi tiết trong capture này: ${capture.summary}`
-        : `What details are in this capture: ${capture.summary}`);
+    const resolved = question?.trim() || t(language, 'askAboutCaptureWithSummary', { summary: capture.summary });
     setAskSeed(resolved);
     setAskCaptureId(capture.id);
     setAskNonce((n) => n + 1);
@@ -765,13 +797,6 @@ export default function App() {
     }
     if (nextTab === 'trash' && tab !== 'trash') setTrashReturnTab(tab);
     setTab(nextTab);
-  };
-
-  const handleTopSearch = (query: string) => {
-    setAskSeed(query);
-    setAskCaptureId(undefined);
-    setAskNonce((n) => n + 1);
-    setTab('ask');
   };
 
   const handleQuickCapture = (kind: QuickCapture) => {
@@ -814,8 +839,7 @@ export default function App() {
   };
 
   const runReExtractCloud = async (capture: CaptureRecord) => {
-    setReExtracting(true);
-    setReExtractError(null);
+    patchCloud({ reExtracting: true, error: null });
     try {
       const result = await extractCapture(
         {
@@ -833,8 +857,7 @@ export default function App() {
         result.callMode,
       );
       if (result.error || !result.extraction) {
-        const msg = extractErrorText(result.error) || 'Cloud extraction returned no data';
-        setReExtractError(msg);
+        const msg = extractErrorText(result.error) || t(language, 'cloudExtractNoData');
         setToast({ message: t(language, 'cloudExtractFailed', { msg }) });
         return;
       }
@@ -880,13 +903,13 @@ export default function App() {
       await syncTagSuggestions(nextCaptures, dismissedTagGroups);
       void syncCaptureMetadata([updated], syncUid);
     } finally {
-      setReExtracting(false);
+      patchCloud({ reExtracting: false });
     }
   };
 
   const handleToggleCloudExtract = () => {
-    if (cloudExtractConsent) {
-      setCloudExtractConsent(false);
+    if (cloud.consent) {
+      patchCloud({ consent: false });
       if (session?.uid) {
         void setUserMeta(session.uid, 'cloudExtractConsent', false).catch((err) =>
           console.warn('[store] setUserMeta(cloudExtractConsent) failed', err),
@@ -894,38 +917,82 @@ export default function App() {
       }
       return;
     }
-    setPendingReExtractCapture(null);
-    setCloudConsentOpen(true);
+    patchCloud({ pendingCapture: null, dialogOpen: true });
   };
 
   const handleRequestReExtractCloud = (capture: CaptureRecord) => {
-    if (!cloudExtractConsent) {
-      setPendingReExtractCapture(capture);
-      setCloudConsentOpen(true);
+    if (!cloud.consent) {
+      patchCloud({ pendingCapture: capture, dialogOpen: true });
       return;
     }
     return runReExtractCloud(capture);
   };
 
   const handleAcceptCloudExtract = () => {
-    setCloudExtractConsent(true);
-    setCloudConsentOpen(false);
+    patchCloud({ consent: true, dialogOpen: false });
     if (session?.uid) {
       void setUserMeta(session.uid, 'cloudExtractConsent', true).catch((err) =>
         console.warn('[store] setUserMeta(cloudExtractConsent) failed', err),
       );
     }
-    const target = pendingReExtractCapture;
-    setPendingReExtractCapture(null);
+    const target = cloud.pendingCapture;
+    patchCloud({ pendingCapture: null });
     if (target) void runReExtractCloud(target);
   };
+
+  // IndexedDB is keyed by id, but a scan can briefly be appended twice across
+  // concurrent loads/captures. Count decisions by id so one Keep is one Keep.
+  // These derivations are stable between data changes; HUD/toast ticks must not
+  // rebuild maps and hand fresh array identities to every child.
+  const uniqueProposals = useMemo(
+    () => Array.from(new Map(proposals.map((p) => [p.id, p])).values()),
+    [proposals],
+  );
+  const pendingCount = uniqueProposals.filter((p) => !p.decided).length;
+  const activeCaptures = useMemo(
+    () => captures.filter((capture) => capture.retentionState !== 'trashed'),
+    [captures],
+  );
+  const trashCount = captures.length - activeCaptures.length;
+  const expiryReviewIds = useMemo(
+    () =>
+      new Set(
+        proposals.filter((p) => p.reason === 'expired' && !p.decided).map((p) => p.captureId),
+      ),
+    [proposals],
+  );
+  const duplicateCount = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const p of proposals) {
+      if (p.reason !== 'duplicate') continue;
+      counts.set(p.captureId, (counts.get(p.captureId) || 1) + 1);
+      if (p.relatedCaptureId) {
+        counts.set(p.relatedCaptureId, (counts.get(p.relatedCaptureId) || 1) + 1);
+      }
+    }
+    return counts;
+  }, [proposals]);
+  const selected = activeCaptures.find((capture) => capture.id === selectedId) || null;
+  const inspected = activeCaptures.find((capture) => capture.id === inspectedId) || null;
+  const askTags = useMemo(() => {
+    const counts = new Map<string, number>();
+    for (const capture of activeCaptures) {
+      for (const tag of capture.tags || []) counts.set(tag, (counts.get(tag) || 0) + 1);
+    }
+    return Array.from(counts, ([tag, count]) => ({ tag, count }));
+  }, [activeCaptures]);
+  const untaggedCount = activeCaptures.filter((capture) => !(capture.tags || []).length).length;
+  const quotableCaptures = useMemo(
+    () => captures.filter((c) => !expiryReviewIds.has(c.id)),
+    [captures, expiryReviewIds],
+  );
 
   if (!ready) {
     return (
       <div className="grid min-h-dvh place-items-center bg-bg">
         <div className="flex flex-col items-center gap-3 text-ink2">
           <Fingerprint size={34} className="text-accent" />
-          <span className="text-[13px] font-semibold">{t(language, 'appName')}</span>
+          <span className="text-md font-semibold">{t(language, 'appName')}</span>
         </div>
       </div>
     );
@@ -941,48 +1008,27 @@ export default function App() {
     );
   }
 
-  // IndexedDB is keyed by id, but a scan can briefly be appended twice across
-  // concurrent loads/captures. Count decisions by id so one Keep is one Keep.
-  const uniqueProposals = Array.from(new Map(proposals.map((p) => [p.id, p])).values());
-  const pendingCount = uniqueProposals.filter((p) => !p.decided).length;
-  const trashCount = captures.filter((capture) => capture.retentionState === 'trashed').length;
-  const activeCaptures = captures.filter((capture) => capture.retentionState !== 'trashed');
-  const expiryReviewIds = new Set(
-    proposals.filter((p) => p.reason === 'expired' && !p.decided).map((p) => p.captureId),
-  );
-  const duplicateCount = new Map<string, number>();
-  for (const p of proposals.filter((p) => p.reason === 'duplicate')) {
-    duplicateCount.set(p.captureId, (duplicateCount.get(p.captureId) || 1) + 1);
-    if (p.relatedCaptureId) {
-      duplicateCount.set(p.relatedCaptureId, (duplicateCount.get(p.relatedCaptureId) || 1) + 1);
-    }
-  }
-  const selected = activeCaptures.find((capture) => capture.id === selectedId) || null;
-  const inspected = activeCaptures.find((capture) => capture.id === inspectedId) || null;
-  const askTagCounts = new Map<string, number>();
-  captures
-    .filter((capture) => capture.retentionState !== 'trashed')
-    .forEach((capture) => {
-      (capture.tags || []).forEach((tag) => askTagCounts.set(tag, (askTagCounts.get(tag) || 0) + 1));
-    });
-  const askTags = Array.from(askTagCounts, ([tag, count]) => ({ tag, count }));
-  const untaggedCount = activeCaptures.filter((capture) => !(capture.tags || []).length).length;
-
   return (
     <div className="mx-auto flex min-h-dvh max-w-lg flex-col bg-bg md:max-w-none md:flex-row">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:left-4 focus:top-4 focus:z-[100] focus:rounded-full focus:bg-accent focus:px-4 focus:py-2 focus:text-sm focus:font-bold focus:text-white"
+      >
+        {t(language, 'skipToContent')}
+      </a>
       <SideNav
         active={tab}
         onChange={handleTabChange}
         language={language}
         reviewCount={pendingCount}
-        memoriesCount={captures.filter((capture) => capture.retentionState !== 'trashed').length}
+        memoriesCount={activeCaptures.length}
         trashCount={trashCount}
         session={session}
         onSignOut={handleSignOut}
         onDeleteAccount={handleDeleteAccount}
         technical={technicalDetails}
         onToggleTechnical={toggleTechnical}
-        cloudExtract={cloudExtractConsent}
+        cloudExtract={cloud.consent}
         onToggleCloudExtract={getServices().ai ? handleToggleCloudExtract : undefined}
         tags={askTags}
         activeTags={activeTags}
@@ -1004,7 +1050,6 @@ export default function App() {
       <DesktopTopBar
         language={language}
         onLanguageChange={changeLanguage}
-        onSearch={handleTopSearch}
         onQuickCapture={handleQuickCapture}
       />
       <header className="relative flex items-center justify-between px-5 pt-4 md:hidden">
@@ -1012,14 +1057,14 @@ export default function App() {
           <span className="grid h-8 w-8 place-items-center rounded-xl bg-accent text-white">
             <Fingerprint size={18} />
           </span>
-          <span className="text-[13px] font-black tracking-tight">{t(language, 'appName')}</span>
+          <span className="text-md font-black tracking-tight">{t(language, 'appName')}</span>
         </div>
         <div className="flex items-center gap-2">
           <button
             type="button"
             onClick={() => changeLanguage(language === 'en' ? 'vi' : 'en')}
             aria-label={t(language, 'ariaToggleLanguage')}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line2 bg-canvas px-3 py-1.5 text-[11px] font-bold uppercase text-ink2"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line2 bg-canvas px-3 py-1.5 text-xs font-bold uppercase text-ink2"
           >
             <Languages size={14} /> {language}
           </button>
@@ -1030,23 +1075,23 @@ export default function App() {
             onDeleteAccount={handleDeleteAccount}
             technical={technicalDetails}
             onToggleTechnical={toggleTechnical}
-            cloudExtract={cloudExtractConsent}
+            cloudExtract={cloud.consent}
             onToggleCloudExtract={getServices().ai ? handleToggleCloudExtract : undefined}
           />
         </div>
       </header>
 
-      <main className="flex-1 px-5 pb-6 pt-5 md:px-8 lg:px-10">
+      <main id="main-content" className="flex-1 px-5 pb-6 pt-5 md:px-8 lg:px-10">
         {firebaseError && (
           <div
             role="alert"
-            className="mb-4 flex items-start justify-between gap-2 rounded-2xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-[12px] text-danger"
+            className="mb-4 flex items-start justify-between gap-2 rounded-2xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-sm text-danger"
           >
             <div className="flex items-start gap-2">
               <AlertTriangle size={16} className="mt-0.5 shrink-0" />
               <div>
                 <p className="font-bold">{t(language, 'firebaseErrorTitle')}</p>
-                <p className="mt-0.5 text-[11px]">{firebaseError}</p>
+                <p className="mt-0.5 text-xs">{firebaseError}</p>
               </div>
             </div>
             <button
@@ -1096,7 +1141,7 @@ export default function App() {
             storageUsage={storageUsage}
             technical={technicalDetails}
             aiAvailable={Boolean(getServices().ai)}
-            cloudExtractConsent={cloudExtractConsent}
+            cloudExtractConsent={cloud.consent}
             onRequestCloudExtract={handleToggleCloudExtract}
           />
         )}
@@ -1108,8 +1153,7 @@ export default function App() {
             onAsk={handleAsk}
             onOpenDetail={(capture) => openDetail(capture)}
             onQuickCapture={handleQuickCapture}
-            busy={busy}
-            captures={captures.filter((c) => !expiryReviewIds.has(c.id))}
+            captures={quotableCaptures}
             tags={askTags}
             activeTags={activeTags}
             onActiveTagsChange={setActiveTags}
@@ -1174,12 +1218,12 @@ export default function App() {
           expiryReview={expiryReviewIds.has(selected.id)}
           order={detailOrder}
           onNavigate={(id) => {
-            setReExtractError(null);
+            patchCloud({ error: null });
             setSelectedId(id);
           }}
           language={language}
           onClose={() => {
-            setReExtractError(null);
+            patchCloud({ error: null });
             setSelectedId(null);
           }}
           onAskAbout={askAbout}
@@ -1189,37 +1233,44 @@ export default function App() {
           onManualTrash={handleManualTrash}
           onReExtractCloud={handleRequestReExtractCloud}
           canCloudExtract={Boolean(getServices().ai)}
-          reExtracting={reExtracting}
-          extractError={reExtractError}
-          modalPaused={cloudConsentOpen}
+          reExtracting={cloud.reExtracting}
+          extractError={cloud.error}
+          modalPaused={cloud.dialogOpen}
           trashDays={settings.trashRetentionDays}
         />
       )}
       <CloudExtractDialog
-        open={cloudConsentOpen}
+        open={cloud.dialogOpen}
         language={language}
         onAccept={handleAcceptCloudExtract}
-        onDecline={() => {
-          setCloudConsentOpen(false);
-          setPendingReExtractCapture(null);
+        onDecline={() => patchCloud({ dialogOpen: false, pendingCapture: null })}
+      />
+      <SensitiveCloudDialog
+        open={Boolean(sensitiveConfirm)}
+        language={language}
+        onConfirm={() => {
+          sensitiveConfirm?.resolve(true);
+          setSensitiveConfirm(null);
+        }}
+        onCancel={() => {
+          sensitiveConfirm?.resolve(false);
+          setSensitiveConfirm(null);
         }}
       />
       {toast && (
         <Toast message={toast.message} language={language} onUndo={toast.undo} onDismiss={() => setToast(null)} />
       )}
       {!onboardingDone && (
-        <div className="fixed inset-0 z-50 overflow-y-auto bg-bg">
-          <Onboarding
-            language={language}
-            nanoStatus={nanoStatus}
-            onLanguageChange={changeLanguage}
-            onComplete={completeOnboarding}
-            onPrepareDevice={async () => {
-              await initializeDeviceModel();
-              setNanoStatus(await probeNanoAvailability());
-            }}
-          />
-        </div>
+        <Onboarding
+          language={language}
+          nanoStatus={nanoStatus}
+          onLanguageChange={changeLanguage}
+          onComplete={completeOnboarding}
+          onPrepareDevice={async () => {
+            await initializeDeviceModel();
+            setNanoStatus(await probeNanoAvailability());
+          }}
+        />
       )}
     </div>
   );

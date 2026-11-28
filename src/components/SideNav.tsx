@@ -84,7 +84,7 @@ export default function SideNav({
           <Fingerprint size={18} />
         </span>
         <span>
-          <span className="block text-[13px] font-black tracking-tight">{t(language, 'appName')}</span>
+          <span className="block text-md font-black tracking-tight">{t(language, 'appName')}</span>
 
         </span>
       </div>
@@ -97,24 +97,24 @@ export default function SideNav({
             type="button"
             onClick={() => onChange(id)}
             aria-current={isActive ? 'page' : undefined}
-            className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-[13px] font-semibold ${
+            className={`flex min-h-11 items-center gap-3 rounded-xl px-3 text-md font-semibold ${
               isActive ? 'bg-accent-soft text-accent' : 'text-ink2 hover:bg-surface2'
             }`}
           >
             <Icon size={18} strokeWidth={isActive ? 2.6 : 2} />
             <span className="flex-1 text-left">{t(language, key)}</span>
             {id === 'memories' && memoriesCount > 0 && (
-              <span className="rounded-full bg-surface2 px-2 text-[11px] font-bold text-ink2">
+              <span className="rounded-full bg-surface2 px-2 text-xs font-bold text-ink2">
                 {memoriesCount}
               </span>
             )}
             {id === 'forget' && reviewCount > 0 && (
-              <span className="rounded-full bg-accent px-2 text-[11px] font-bold text-white">
+              <span className="rounded-full bg-accent px-2 text-xs font-bold text-white">
                 {reviewCount}
               </span>
             )}
             {id === 'trash' && trashCount > 0 && (
-              <span className="rounded-full bg-surface2 px-2 text-[11px] font-bold text-ink2">
+              <span className="rounded-full bg-surface2 px-2 text-xs font-bold text-ink2">
                 {trashCount}
               </span>
             )}
@@ -161,18 +161,18 @@ export default function SideNav({
         <div className="rounded-xl border border-line bg-bg px-3 py-2">
           <div className="flex items-center gap-2">
             <span className={`h-2 w-2 shrink-0 rounded-full ${online ? 'bg-teal' : 'bg-gold'}`} />
-            <span className="truncate text-[11px] font-bold text-ink2">
+            <span className="truncate text-xs font-bold text-ink2">
               {t(language, online ? 'onlineLive' : 'offlineLive')}
             </span>
           </div>
           {cloudExtract && (
             <div className="mt-1 flex items-center gap-1.5 text-gold" title={t(language, 'cloudExtractOn')}>
               <Cloud size={11} className="shrink-0" />
-              <span className="truncate text-[10px] font-bold">{t(language, 'cloudExtractOnShort')}</span>
+              <span className="truncate text-xxs font-bold">{t(language, 'cloudExtractOnShort')}</span>
             </div>
           )}
           {technical && storageUsage !== null && (
-            <p className="mt-1 truncate text-[10px] text-ink3">
+            <p className="mt-1 truncate text-xxs text-ink3">
               {formatBytes(storageUsage)} {t(language, 'localStorage')}
             </p>
           )}

@@ -1,4 +1,5 @@
 import type { CaptureRecord } from '../types';
+import { thumbnailFor } from './thumbnails';
 
 export interface TagCollection {
   tag: string;
@@ -18,13 +19,13 @@ export function tagCollections(captures: CaptureRecord[]): TagCollection[] {
         map.set(tag, {
           tag,
           count: 1,
-          cover: capture.type === 'photo' ? capture.originalRef : undefined,
+          cover: thumbnailFor(capture),
           updatedAt: capture.capturedAt,
         });
       } else {
         existing.count += 1;
-        if (!existing.cover && capture.type === 'photo' && capture.originalRef) {
-          existing.cover = capture.originalRef;
+        if (!existing.cover) {
+          existing.cover = thumbnailFor(capture);
         }
         if (new Date(capture.capturedAt) > new Date(existing.updatedAt)) {
           existing.updatedAt = capture.capturedAt;

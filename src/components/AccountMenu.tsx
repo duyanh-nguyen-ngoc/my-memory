@@ -48,7 +48,7 @@ export default function AccountMenu({
           }}
           aria-label={t(language, 'ariaAccountMenu')}
           aria-expanded={open}
-          className="inline-flex min-h-11 max-w-36 items-center gap-1.5 rounded-full border border-line2 bg-canvas px-3 py-1.5 text-[11px] font-bold text-ink2"
+          className="inline-flex min-h-11 max-w-36 items-center gap-1.5 rounded-full border border-line2 bg-canvas px-3 py-1.5 text-xs font-bold text-ink2"
         >
           <User size={13} className="shrink-0" />
           <span className="truncate">{display}</span>
@@ -68,8 +68,8 @@ export default function AccountMenu({
             {(session.displayName || display).slice(0, 1).toUpperCase()}
           </span>
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[12px] font-bold text-ink">{display}</span>
-            <span className="block truncate text-[11px] text-ink3">
+            <span className="block truncate text-sm font-bold text-ink">{display}</span>
+            <span className="block truncate text-xs text-ink3">
               {session.mode === 'demo' ? t(language, 'demoBadge') : t(language, 'personalVault')}
             </span>
           </span>
@@ -83,8 +83,8 @@ export default function AccountMenu({
             variant === 'pill' ? 'right-0 top-12' : 'bottom-full left-0 mb-2'
           }`}
         >
-          <p className="truncate text-[11.5px] font-bold text-ink">{display}</p>
-          {technical && <p className="mt-0.5 truncate font-mono text-[11px] text-ink3">uid: {session.uid}</p>}
+          <p className="truncate text-xs font-bold text-ink">{display}</p>
+          {technical && <p className="mt-0.5 truncate font-mono text-xs text-ink3">uid: {session.uid}</p>}
           <div className="mt-2.5 space-y-1.5 border-t border-line pt-2.5">
             {onToggleTechnical && (
               <button
@@ -92,7 +92,7 @@ export default function AccountMenu({
                 onClick={onToggleTechnical}
                 aria-label={t(language, 'ariaToggleTechnical')}
                 aria-pressed={technical}
-                className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-surface2 px-3 py-2 text-left text-[12px] font-semibold text-ink2 hover:bg-line/40"
+                className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-surface2 px-3 py-2 text-left text-sm font-semibold text-ink2 hover:bg-line/40"
               >
                 <User size={14} /> {technical ? t(language, 'technicalDetailsOff') : t(language, 'technicalDetails')}
               </button>
@@ -106,7 +106,7 @@ export default function AccountMenu({
                 }}
                 aria-label={t(language, 'ariaToggleCloudExtract')}
                 aria-pressed={cloudExtract}
-                className={`flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-[12px] font-semibold ${
+                className={`flex min-h-11 w-full items-center gap-2 rounded-xl px-3 py-2 text-left text-sm font-semibold ${
                   cloudExtract ? 'bg-gold-soft text-gold' : 'bg-surface2 text-ink2 hover:bg-line/40'
                 }`}
               >
@@ -117,25 +117,25 @@ export default function AccountMenu({
             <button
               type="button"
               onClick={() => void onSignOut()}
-              className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-surface2 px-3 py-2 text-left text-[12px] font-semibold text-ink hover:bg-line/40"
+              className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-surface2 px-3 py-2 text-left text-sm font-semibold text-ink hover:bg-line/40"
             >
               <LogOut size={14} /> {t(language, 'signOut')}
             </button>
             {confirmDelete ? (
               <div className="rounded-xl border border-danger/30 bg-danger-soft p-2">
-                <p className="text-[11px] font-semibold text-danger">{t(language, 'deleteAccountConfirm')}</p>
+                <p className="text-xs font-semibold text-danger">{t(language, 'deleteAccountConfirm')}</p>
                 <div className="mt-2 flex gap-1.5">
                   <button
                     type="button"
                     onClick={() => setConfirmDelete(false)}
-                    className="min-h-11 flex-1 rounded-full border border-line bg-canvas py-1 text-[11px] font-bold text-ink2"
+                    className="min-h-11 flex-1 rounded-full border border-line bg-canvas py-1 text-xs font-bold text-ink2"
                   >
                     {t(language, 'cancel')}
                   </button>
                   <button
                     type="button"
                     onClick={() => void onDeleteAccount()}
-                    className="min-h-11 flex-1 rounded-full bg-danger py-1 text-[11px] font-bold text-white"
+                    className="min-h-11 flex-1 rounded-full bg-danger py-1 text-xs font-bold text-white"
                   >
                     {t(language, 'deletePerm')}
                   </button>
@@ -145,7 +145,7 @@ export default function AccountMenu({
               <button
                 type="button"
                 onClick={() => setConfirmDelete(true)}
-                className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-danger-soft/50 px-3 py-2 text-left text-[12px] font-semibold text-danger hover:bg-danger-soft"
+                className="flex min-h-11 w-full items-center gap-2 rounded-xl bg-danger-soft/50 px-3 py-2 text-left text-sm font-semibold text-danger hover:bg-danger-soft"
               >
                 <Trash2 size={14} /> {t(language, 'deleteAccount')}
               </button>

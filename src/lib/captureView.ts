@@ -28,13 +28,12 @@ export function useCaptureAudioUrl(capture: CaptureRecord): string | null {
 export function askSuggestions(language: Language, capture?: CaptureRecord): string[] {
   if (!capture) {
     return [
-      language === 'vi' ? 'Chi tiết trong capture này?' : 'What details are in this capture?',
-      language === 'vi' ? 'Tôi đã lưu cái gì thế?' : 'What did I save here?',
+      t(language, 'captureDetailQuestion'),
+      t(language, 'captureSavedQuestion'),
     ];
   }
-  const derived = suggestQuestions([capture], language).map((item) => item.question);
-  const fallback =
-    language === 'vi' ? 'Chi tiết trong capture này?' : 'What details are in this capture?';
+  const derived = suggestQuestions([capture], language, false, capture.tags || []).map((item) => item.question);
+  const fallback = t(language, 'captureDetailQuestion');
   return Array.from(new Set([...derived, fallback])).slice(0, 3);
 }
 

@@ -31,6 +31,8 @@ export interface CaptureRecord {
   retentionState: RetentionState;
   /** Local blob URL / data URL for the original. Never leaves the device. */
   originalRef?: string;
+  /** Small display-only copy of a photo original. The original stays immutable. */
+  thumbnail?: string;
   /** Recorded audio blob stored locally in IndexedDB. Never leaves the device. */
   audioBlob?: Blob;
   audioMimeType?: string;

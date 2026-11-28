@@ -42,7 +42,7 @@ export function formatExpiry(value: string | null, language: 'en' | 'vi' = 'en')
   const mm = String(month).padStart(2, '0');
   if (day !== undefined) {
     const dd = String(day).padStart(2, '0');
-    const numeric = language === 'vi' ? `${dd}/${mm}/${year}` : `${dd}/${mm}/${year}`;
+    const numeric = `${dd}/${mm}/${year}`;
     const words =
       language === 'vi'
         ? `vào ngày ${day} tháng ${month} năm ${year}`

@@ -68,13 +68,13 @@ export default function SignInGate({ language, onLanguageChange, onAuthenticated
           <span className="grid h-8 w-8 place-items-center rounded-xl bg-accent text-white">
             <Fingerprint size={18} />
           </span>
-          <span className="text-sm font-black tracking-tight">{t(language, 'appName')}</span>
+          <span className="text-lg font-black tracking-tight">{t(language, 'appName')}</span>
         </div>
         <button
           type="button"
           onClick={() => onLanguageChange(language === 'en' ? 'vi' : 'en')}
           aria-label={t(language, 'ariaToggleLanguage')}
-          className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line2 bg-canvas px-3 py-1.5 text-[11px] font-bold uppercase text-ink2"
+          className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line2 bg-canvas px-3 py-1.5 text-xs font-bold uppercase text-ink2"
         >
           <Languages size={14} /> {language}
         </button>
@@ -86,15 +86,15 @@ export default function SignInGate({ language, onLanguageChange, onAuthenticated
             <Lock size={28} className="text-teal" />
           </div>
         </div>
-        <h1 className="mt-6 text-center font-serif text-[26px] font-bold leading-tight tracking-tight">
+        <h1 className="mt-6 text-center font-serif text-3xl font-bold leading-tight tracking-tight">
           {t(language, 'signInTitle')}
         </h1>
-        <p className="mt-3 text-center text-[13px] leading-relaxed text-ink2">
+        <p className="mt-3 text-center text-md leading-relaxed text-ink2">
           {t(language, 'signInBody')}
         </p>
 
         {error && (
-          <div className="mt-4 rounded-2xl border border-danger/30 bg-danger-soft px-4 py-3 text-[12px] font-medium text-danger">
+          <div className="mt-4 rounded-2xl border border-danger/30 bg-danger-soft px-4 py-3 text-sm font-medium text-danger">
             {error}
           </div>
         )}
@@ -104,17 +104,15 @@ export default function SignInGate({ language, onLanguageChange, onAuthenticated
             type="button"
             disabled={loading || !isFirebaseConfigured}
             onClick={handleGoogle}
-            className="flex w-full items-center justify-center gap-2 rounded-full bg-accent py-3.5 text-[13.5px] font-bold text-white shadow-md transition-transform active:scale-[0.98] disabled:opacity-50"
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-accent py-3.5 text-md font-bold text-white shadow-md transition-transform active:scale-[0.98] disabled:opacity-50"
           >
             <ShieldCheck size={17} />
             {loading ? t(language, 'signingIn') : t(language, 'signInGoogle')}
           </button>
 
           {!isFirebaseConfigured && (
-            <p className="text-center text-[11px] text-ink3">
-              {language === 'vi'
-                ? 'Chưa cấu hình Firebase trong .env — dùng Chế độ Demo tại chỗ.'
-                : 'Firebase config not present in .env — use local Demo mode below.'}
+            <p className="text-center text-xs text-ink3">
+              {t(language, 'firebaseConfigMissing')}
             </p>
           )}
 
@@ -122,7 +120,7 @@ export default function SignInGate({ language, onLanguageChange, onAuthenticated
             type="button"
             disabled={loading}
             onClick={handleDemo}
-            className="flex w-full items-center justify-center gap-2 rounded-full border border-line2 bg-canvas py-3 text-[13px] font-bold text-ink transition-colors hover:border-accent"
+            className="flex w-full items-center justify-center gap-2 rounded-full border border-line2 bg-canvas py-3 text-md font-bold text-ink transition-colors hover:border-accent"
           >
             <FlaskConical size={16} className="text-accent" />
             {t(language, 'enterDemoMode')}
@@ -130,7 +128,7 @@ export default function SignInGate({ language, onLanguageChange, onAuthenticated
         </div>
       </div>
 
-      <p className="flex items-center justify-center gap-1.5 text-[11px] text-ink3">
+      <p className="flex items-center justify-center gap-1.5 text-xs text-ink3">
         <Lock size={12} /> {t(language, 'privacyFooter')}
       </p>
     </div>

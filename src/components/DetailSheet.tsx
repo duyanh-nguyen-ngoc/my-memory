@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type TouchEvent as ReactTouchEvent } from 'react';
 import {
   ArrowLeft,
   ArrowUpRight,
@@ -14,16 +14,19 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { CaptureRecord, CaptureType, Language } from '../types';
+import type { CaptureRecord, Language } from '../types';
 import { normalize } from '../lib/embeddings';
-import { t } from '../lib/i18n';
+import { localeForLanguage, t } from '../lib/i18n';
 import { prepareEntityTag } from '../lib/tags';
 import { buildCopyText, askSuggestions } from '../lib/captureView';
 import { navTarget } from '../lib/dateFilter';
+import { typeLabel } from '../lib/uiFormat';
 import { useDialog } from '../lib/useDialog';
 import { SourceBadge } from './Hud';
 import CaptureMedia from './capture/CaptureMedia';
 import CaptureFacts from './capture/CaptureFacts';
+import ConfirmDialog from './ConfirmDialog';
+import FollowUpInput from './capture/FollowUpInput';
 
 // < md: bottom sheet · md–lg: right drawer · >= lg: centred window.
 // Kept as arrays so each breakpoint's overrides are easy to review.
@@ -37,11 +40,6 @@ const PANEL = [
   'md:animate-drawer md:h-dvh md:max-h-none md:max-w-md md:rounded-none md:rounded-l-3xl md:border-y-0 md:border-r-0',
   'lg:animate-sheet lg:h-auto lg:max-h-[90dvh] lg:max-w-[90vw] lg:rounded-3xl lg:border xl:max-w-[1400px]',
 ].join(' ');
-
-function typeLabel(language: Language, type: CaptureType): string {
-  const key = type === 'photo' ? 'photo' : type === 'voice' ? 'voice' : 'noteType';
-  return t(language, key);
-}
 
 interface Props {
   capture: CaptureRecord;
@@ -64,10 +62,8 @@ interface Props {
   trashDays?: number;
 }
 
-interface ContentProps extends Omit<Props, 'order' | 'onNavigate' | 'onClose' | 'onToast' | 'modalPaused'> {
+interface ContentProps extends Omit<Props, 'order' | 'onNavigate' | 'onClose' | 'onToast' | 'modalPaused' | 'onManualTrash' | 'trashDays'> {
   setLightboxOpen: (open: boolean) => void;
-  confirmTrash: boolean;
-  setConfirmTrash: (open: boolean) => void;
 }
 
 function DetailContent({
@@ -76,15 +72,11 @@ function DetailContent({
   language,
   onAskAbout,
   onUpdateTags,
-  onManualTrash,
   onReExtractCloud,
   canCloudExtract = false,
   reExtracting = false,
   extractError = null,
-  trashDays = 30,
   setLightboxOpen,
-  confirmTrash,
-  setConfirmTrash,
 }: ContentProps) {
   const [tagInput, setTagInput] = useState('');
   const [askInput, setAskInput] = useState('');
@@ -119,8 +111,8 @@ function DetailContent({
   return (
     <div className="space-y-3 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] lg:gap-6 lg:space-y-0">
       <div className="space-y-3">
-        <div className="flex flex-wrap items-center gap-2 text-[11px] text-ink2">
-          <span>{t(language, 'captured')}: {new Date(capture.capturedAt).toLocaleString(language === 'vi' ? 'vi-VN' : 'en-US')}</span>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-ink2">
+          <span>{t(language, 'captured')}: {new Date(capture.capturedAt).toLocaleString(localeForLanguage(language))}</span>
           <span>·</span>
           <span>{typeLabel(language, capture.type)}</span>
           {capture.protectedReason && (
@@ -128,14 +120,14 @@ function DetailContent({
               type="button"
               onClick={() => setProtectedExplainOpen((open) => !open)}
               aria-expanded={protectedExplainOpen}
-              className="inline-flex min-h-11 items-center gap-1 rounded-full bg-teal-soft px-2.5 py-0.5 text-[11px] font-bold text-teal hover:bg-teal/15"
+              className="inline-flex min-h-11 items-center gap-1 rounded-full bg-teal-soft px-2.5 py-0.5 text-xs font-bold text-teal hover:bg-teal/15"
             >
               <ShieldCheck size={12} /> {t(language, 'alwaysProtected')}
             </button>
           )}
         </div>
         {capture.protectedReason && protectedExplainOpen && (
-          <div className="rounded-xl border border-teal/30 bg-teal-soft/50 p-3 text-[11.5px] leading-snug text-ink">
+          <div className="rounded-xl border border-teal/30 bg-teal-soft/50 p-3 text-xs leading-snug text-ink">
             <p className="font-bold text-teal">{t(language, 'protectedExplainTitle')} · {capture.protectedReason}</p>
             <p className="mt-1 text-ink2">{t(language, 'protectedExplainBody')}</p>
           </div>
@@ -151,7 +143,7 @@ function DetailContent({
 
       <div className="space-y-3">
         {expiryReview && (
-          <p role="status" className="rounded-xl border border-gold/30 bg-gold-soft px-3 py-2 text-[11.5px] font-semibold text-gold">
+          <p role="status" className="rounded-xl border border-gold/30 bg-gold-soft px-3 py-2 text-xs font-semibold text-gold">
             {t(language, 'expiryReviewPending')}
           </p>
         )}
@@ -177,12 +169,12 @@ function DetailContent({
                 type="button"
                 disabled={reExtracting}
                 onClick={() => void onReExtractCloud(capture)}
-                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full border border-gold/40 bg-gold-soft px-4 text-[12px] font-bold text-gold hover:bg-gold-soft/80 disabled:opacity-50"
+                className="inline-flex min-h-11 w-full items-center justify-center gap-1.5 rounded-full border border-gold/40 bg-gold-soft px-4 text-sm font-bold text-gold hover:bg-gold-soft/80 disabled:opacity-50"
               >
                 <Cloud size={14} /> {reExtracting ? t(language, 'extractingWithCloud') : t(language, 'extractWithCloud')}
               </button>
               {extractError && (
-                <p role="alert" className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-[11.5px] font-medium text-danger">
+                <p role="alert" className="rounded-xl border border-danger/30 bg-danger-soft px-3 py-2 text-xs font-medium text-danger">
                   {extractError}
                 </p>
               )}
@@ -190,7 +182,7 @@ function DetailContent({
           )}
 
         <div className="rounded-2xl border border-line bg-canvas p-4">
-          <h3 className="flex items-center gap-1.5 text-[13px] font-bold">
+          <h3 className="flex items-center gap-1.5 text-md font-bold">
             <Tag size={14} className="text-teal" /> {t(language, 'yourTags')}
           </h3>
           {userTags.length > 0 && (
@@ -208,7 +200,7 @@ function DetailContent({
                     className="min-h-11 w-32 rounded-full border border-teal bg-canvas px-2.5 text-base font-bold outline-none"
                   />
                 ) : (
-                  <span key={tag} className="inline-flex items-center gap-1 rounded-full bg-teal-soft px-2.5 py-1 text-[11px] font-bold text-teal">
+                  <span key={tag} className="inline-flex items-center gap-1 rounded-full bg-teal-soft px-2.5 py-1 text-xs font-bold text-teal">
                     <button
                       type="button"
                       onClick={() => { setEditingTag(tag); setTagEditValue(tag); }}
@@ -235,9 +227,9 @@ function DetailContent({
           )}
           {suggestedTags.length > 0 && (
             <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
-              <span className="text-[11px] font-bold text-accent">{t(language, 'suggestedTagLabel')}:</span>
+              <span className="text-xs font-bold text-accent">{t(language, 'suggestedTagLabel')}:</span>
               {suggestedTags.map((tag) => (
-                <span key={tag} className="inline-flex items-center gap-1 rounded-full border border-dashed border-accent bg-accent-soft px-2.5 py-1 text-[11px] font-bold text-accent">
+                <span key={tag} className="inline-flex items-center gap-1 rounded-full border border-dashed border-accent bg-accent-soft px-2.5 py-1 text-xs font-bold text-accent">
                   <Sparkles size={10} /> #{tag}
                 </span>
               ))}
@@ -257,7 +249,7 @@ function DetailContent({
               <button
                 type="submit"
                 disabled={!tagInput.trim()}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-teal px-3.5 py-1.5 text-[11.5px] font-bold text-white disabled:opacity-40"
+                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-teal px-3.5 py-1.5 text-xs font-bold text-white disabled:opacity-40"
               >
                 <Plus size={13} /> {t(language, 'addTag')}
               </button>
@@ -267,7 +259,7 @@ function DetailContent({
 
         {!expiryReview && (
         <div className="rounded-2xl border border-accent/20 bg-accent-soft/40 p-4">
-          <h3 className="flex items-center gap-1.5 text-[13px] font-bold">
+          <h3 className="flex items-center gap-1.5 text-md font-bold">
             <ArrowUpRight size={15} className="text-accent" /> {t(language, 'askAbout')}
           </h3>
           <div className="mt-3 flex flex-wrap gap-1.5">
@@ -276,61 +268,23 @@ function DetailContent({
                 key={suggestion}
                 type="button"
                 onClick={() => onAskAbout(capture, suggestion)}
-                className="min-h-11 rounded-full border border-line bg-canvas px-3 text-[11px] font-semibold text-ink2 hover:border-accent"
+                className="min-h-11 rounded-full border border-line bg-canvas px-3 text-xs font-semibold text-ink2 hover:border-accent"
               >
                 {suggestion}
               </button>
             ))}
           </div>
-          <form
-            onSubmit={(event) => { event.preventDefault(); if (askInput.trim()) onAskAbout(capture, askInput.trim()); }}
-            className="mt-3 flex items-center gap-2 rounded-full border border-line bg-canvas p-1 pl-3"
-          >
-            <input
-              value={askInput}
-              onChange={(event) => setAskInput(event.target.value)}
-              placeholder={t(language, 'followUpPlaceholder')}
-              aria-label={t(language, 'followUpPlaceholder')}
-              className="min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none"
-            />
-            <button
-              type="submit"
-              disabled={!askInput.trim()}
-              aria-label={t(language, 'askAbout')}
-              className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-accent text-white disabled:opacity-40"
-            >
-              <ArrowUpRight size={16} />
-            </button>
-          </form>
+          <FollowUpInput
+            language={language}
+            value={askInput}
+            onChange={setAskInput}
+            onSubmit={() => { if (askInput.trim()) onAskAbout(capture, askInput.trim()); }}
+          />
         </div>
         )}
       </div>
 
-      {confirmTrash && onManualTrash && (
-        <div data-trash-confirm className="rounded-xl border border-danger/30 bg-danger-soft/50 p-3 lg:col-span-2">
-          <p className="text-[11.5px] font-semibold text-ink">
-            {capture.protectedReason
-              ? t(language, 'deleteConfirmProtected', { reason: capture.protectedReason, days: trashDays })
-              : t(language, 'deleteConfirmBody', { days: trashDays })}
-          </p>
-          <div className="mt-2 flex gap-2">
-            <button
-              type="button"
-              onClick={() => setConfirmTrash(false)}
-              className="min-h-11 flex-1 rounded-full border border-line bg-canvas py-1.5 text-[11.5px] font-bold text-ink2"
-            >
-              {t(language, 'cancel')}
-            </button>
-            <button
-              type="button"
-              onClick={() => { setConfirmTrash(false); void onManualTrash(capture); }}
-              className="min-h-11 flex-1 rounded-full bg-danger py-1.5 text-[11.5px] font-bold text-white"
-            >
-              {t(language, 'confirmMoveToTrash')}
-            </button>
-          </div>
-        </div>
-      )}
+
     </div>
   );
 }
@@ -358,8 +312,9 @@ export default function DetailSheet({
   const [confirmTrash, setConfirmTrash] = useState(false);
   const sheetRef = useRef<HTMLDivElement>(null);
   const lightboxRef = useRef<HTMLDivElement>(null);
+  const swipeStartRef = useRef<{ x: number; y: number } | null>(null);
 
-  useDialog(sheetRef, !modalPaused, onClose, {
+  useDialog(sheetRef, !modalPaused && !confirmTrash, onClose, {
     focusRootRef: lightboxOpen ? lightboxRef : sheetRef,
     focusKey: lightboxOpen ? 'lightbox' : 'sheet',
     onEscape: () => {
@@ -396,6 +351,28 @@ export default function DetailSheet({
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [capture.id, confirmTrash, lightboxOpen, modalPaused, onNavigate, order]);
 
+  // Mobile has no visible prev/next controls; a deliberate horizontal swipe
+  // browses the same ordered list as the arrow keys and desktop buttons.
+  const onPanelTouchStart = (event: ReactTouchEvent) => {
+    if (modalPaused || lightboxOpen || confirmTrash || order.length < 2) return;
+    const touch = event.touches[0];
+    if (!touch) return;
+    if ((event.target as HTMLElement).closest('input, textarea, audio, [data-trash-confirm]')) return;
+    swipeStartRef.current = { x: touch.clientX, y: touch.clientY };
+  };
+  const onPanelTouchEnd = (event: ReactTouchEvent) => {
+    const start = swipeStartRef.current;
+    swipeStartRef.current = null;
+    if (!start || !onNavigate || order.length < 2) return;
+    const touch = event.changedTouches[0];
+    if (!touch) return;
+    const dx = touch.clientX - start.x;
+    const dy = touch.clientY - start.y;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 1.5) return;
+    const id = navTarget(order, capture.id, dx > 0 ? -1 : 1);
+    if (id) onNavigate(id);
+  };
+
   const copyDetails = () => {
     if (expiryReview) return;
     void navigator.clipboard
@@ -405,6 +382,7 @@ export default function DetailSheet({
   };
 
   return (
+    <>
     <div className={OVERLAY} onClick={onClose}>
       <div
         ref={sheetRef}
@@ -414,6 +392,8 @@ export default function DetailSheet({
         aria-label={t(language, 'detail')}
         className={PANEL}
         onClick={(event) => event.stopPropagation()}
+        onTouchStart={onPanelTouchStart}
+        onTouchEnd={onPanelTouchEnd}
       >
         <div className="shrink-0 border-b border-line bg-canvas/95 px-4 py-3 lg:px-6">
           <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-line2 md:hidden" />
@@ -422,7 +402,7 @@ export default function DetailSheet({
               type="button"
               onClick={onClose}
               aria-label={t(language, 'dismiss')}
-              className="inline-flex min-h-11 items-center gap-1 rounded-full border border-line bg-surface2 px-3.5 py-1.5 text-[12px] font-semibold"
+              className="inline-flex min-h-11 items-center gap-1 rounded-full border border-line bg-surface2 px-3.5 py-1.5 text-sm font-semibold"
             >
               <ArrowLeft size={15} /> {t(language, 'back')}
             </button>
@@ -433,24 +413,24 @@ export default function DetailSheet({
                     type="button"
                     onClick={() => { const id = navTarget(order, capture.id, -1); if (id) onNavigate?.(id); }}
                     disabled={index <= 0}
-                    aria-label={t(language, 'back')}
+                    aria-label={t(language, 'previousMemory')}
                     className="grid min-h-11 min-w-11 place-items-center rounded-full border border-line text-ink2 disabled:opacity-30"
                   >
                     <ChevronLeft size={16} />
                   </button>
-                  <span className="text-[11px] font-bold text-ink2">{index + 1} / {order.length}</span>
+                  <span className="text-xs font-bold text-ink2">{index + 1} / {order.length}</span>
                   <button
                     type="button"
                     onClick={() => { const id = navTarget(order, capture.id, 1); if (id) onNavigate?.(id); }}
                     disabled={index < 0 || index >= order.length - 1}
-                    aria-label={t(language, 'continue')}
+                    aria-label={t(language, 'nextMemory')}
                     className="grid min-h-11 min-w-11 place-items-center rounded-full border border-line text-ink2 disabled:opacity-30"
                   >
                     <ChevronRight size={16} />
                   </button>
                 </div>
               )}
-              <span className="text-[13px] font-bold">
+              <span className="text-md font-bold">
                 {technical ? t(language, 'memoryNumber', { n: capture.id.slice(-4) }) : t(language, 'savedCapture', { type: typeLabel(language, capture.type) })}
               </span>
               <SourceBadge source={capture.inferenceSource} language={language} plain={!technical} capture />
@@ -466,15 +446,11 @@ export default function DetailSheet({
             language={language}
             onAskAbout={onAskAbout}
             onUpdateTags={onUpdateTags}
-            onManualTrash={onManualTrash}
             onReExtractCloud={onReExtractCloud}
             canCloudExtract={canCloudExtract}
             reExtracting={reExtracting}
             extractError={extractError}
-            trashDays={trashDays}
             setLightboxOpen={setLightboxOpen}
-            confirmTrash={confirmTrash}
-            setConfirmTrash={setConfirmTrash}
           />
         </div>
 
@@ -484,7 +460,7 @@ export default function DetailSheet({
               <button
                 type="button"
                 onClick={() => setConfirmTrash(true)}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-danger/40 bg-canvas px-4 text-[12px] font-bold text-danger"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-danger/40 bg-canvas px-4 text-sm font-bold text-danger"
               >
                 <Trash2 size={14} /> {t(language, 'moveToTrash')}
               </button>
@@ -494,14 +470,14 @@ export default function DetailSheet({
                 <button
                   type="button"
                   onClick={copyDetails}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-canvas px-4 text-[12px] font-bold text-ink2"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-canvas px-4 text-sm font-bold text-ink2"
                 >
                   <Copy size={14} /> {t(language, 'copyDetails')}
                 </button>
                 <button
                   type="button"
                   onClick={() => onAskAbout(capture)}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-canvas px-4 text-[12px] font-bold text-ink2"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full border border-line bg-canvas px-4 text-sm font-bold text-ink2"
                 >
                   <ArrowUpRight size={14} /> {t(language, 'askAbout')}
                 </button>
@@ -510,7 +486,7 @@ export default function DetailSheet({
             <button
               type="button"
               onClick={onClose}
-              className="ml-auto inline-flex min-h-11 items-center rounded-full bg-accent px-5 text-[12px] font-bold text-white"
+              className="ml-auto inline-flex min-h-11 items-center rounded-full bg-accent px-5 text-sm font-bold text-white"
             >
               {t(language, 'done')} (Esc)
             </button>
@@ -521,7 +497,7 @@ export default function DetailSheet({
               <button
                 type="button"
                 onClick={() => onAskAbout(capture)}
-                className="flex w-full min-h-11 items-center justify-center gap-2 rounded-full bg-accent py-3 text-[13px] font-bold text-white shadow-md active:scale-[0.98]"
+                className="flex w-full min-h-11 items-center justify-center gap-2 rounded-full bg-accent py-3 text-md font-bold text-white shadow-md active:scale-[0.98]"
               >
                 {t(language, 'askAbout')} <ArrowUpRight size={16} />
               </button>
@@ -531,7 +507,7 @@ export default function DetailSheet({
                 <button
                   type="button"
                   onClick={copyDetails}
-                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-line bg-surface2 px-3 py-2 text-[11.5px] font-bold text-ink2 hover:border-accent"
+                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-line bg-surface2 px-3 py-2 text-xs font-bold text-ink2 hover:border-accent"
                 >
                   <Copy size={13} /> {t(language, 'copyDetails')}
                 </button>
@@ -540,7 +516,7 @@ export default function DetailSheet({
                 <button
                   type="button"
                   onClick={() => setConfirmTrash(true)}
-                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-line bg-surface2 px-3 py-2 text-[11.5px] font-bold text-ink2 hover:border-danger hover:text-danger"
+                  className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full border border-line bg-surface2 px-3 py-2 text-xs font-bold text-ink2 hover:border-danger hover:text-danger"
                 >
                   <Trash2 size={13} /> {t(language, 'confirmMoveToTrash')}
                 </button>
@@ -548,7 +524,7 @@ export default function DetailSheet({
             </div>
           </div>
 
-          <p className="flex items-center justify-center gap-1 text-[11px] text-ink3">
+          <p className="flex items-center justify-center gap-1 text-xs text-ink3">
             <Lock size={11} /> {t(language, 'originalStaysLocal')}
           </p>
         </div>
@@ -578,5 +554,23 @@ export default function DetailSheet({
         </div>
       )}
     </div>
+      <ConfirmDialog
+        open={confirmTrash && Boolean(onManualTrash)}
+        language={language}
+        title={t(language, 'deleteConfirmTitle')}
+        body={t(language, capture.protectedReason ? 'deleteConfirmProtected' : 'deleteConfirmBody', {
+          reason: capture.protectedReason ?? '',
+          days: trashDays,
+        })}
+        confirmLabel={t(language, 'confirmMoveToTrash')}
+        cancelLabel={t(language, 'cancel')}
+        danger
+        onCancel={() => setConfirmTrash(false)}
+        onConfirm={() => {
+          setConfirmTrash(false);
+          if (onManualTrash) void onManualTrash(capture);
+        }}
+      />
+    </>
   );
 }

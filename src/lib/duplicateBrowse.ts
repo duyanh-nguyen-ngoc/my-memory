@@ -34,7 +34,10 @@ export function buildDuplicateAnswer(
   if (!pairs.length) return null;
 
   const claims: Claim[] = pairs.map((pair) => ({
-    text: `${language === 'vi' ? 'Cặp trùng' : 'Duplicate pair'}: ${pair.later.summary} [${pair.later.id}] — ${pair.earlier.summary} [${pair.earlier.id}].`,
+    text: t(language, 'duplicatePairClaim', {
+      later: `${pair.later.summary} [${pair.later.id}]`,
+      earlier: `${pair.earlier.summary} [${pair.earlier.id}]`,
+    }),
     captureId: pair.later.id,
     verified: true,
   }));

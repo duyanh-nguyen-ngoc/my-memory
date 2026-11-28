@@ -16,7 +16,8 @@ import {
 } from 'lucide-react';
 import type { AnswerResult, CaptureRecord, Language } from '../types';
 import type { NanoAvailability } from '../lib/ai';
-import { t } from '../lib/i18n';
+import { localeForLanguage, t } from '../lib/i18n';
+import { thumbnailFor } from '../lib/thumbnails';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { SourceBadge } from './Hud';
 import TagFilterBar from './TagFilterBar';
@@ -24,6 +25,7 @@ import AnswerProof from './AnswerProof';
 import { sourceCountLabel } from '../lib/captureView';
 import { suggestQuestions } from '../lib/askSuggestions';
 import { toggleTagSelection, type TagOption } from '../lib/tagOptions';
+import { typeLabel } from '../lib/uiFormat';
 import type { QuickCapture } from './DesktopTopBar';
 
 interface Props {
@@ -32,7 +34,6 @@ interface Props {
   onAsk: (question: string, captureId?: string, tags?: string[]) => Promise<AnswerResult>;
   onOpenDetail: (capture: CaptureRecord) => void;
   onQuickCapture?: (kind: QuickCapture) => void;
-  busy?: boolean;
   tags?: TagOption[];
   activeTags?: string[];
   onActiveTagsChange?: (tags: string[]) => void;
@@ -77,7 +78,26 @@ export default function Ask({
   const [ideasOpen, setIdeasOpen] = useState(false);
   const requestSeq = useRef(0);
   const answerRef = useRef<HTMLElement>(null);
-  const suggestions = suggestQuestions(captures, language, online);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  // Ctrl/⌘K focuses the single Ask query box (moved off the removed top-bar field).
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k') {
+        event.preventDefault();
+        inputRef.current?.focus();
+      }
+    };
+    document.addEventListener('keydown', onKeyDown);
+    return () => document.removeEventListener('keydown', onKeyDown);
+  }, []);
+  const suggestions = suggestQuestions(
+    captures,
+    language,
+    online,
+    tags.map((tag) => tag.tag),
+    recentQuestions,
+  );
 
   useEffect(() => {
     if (seedQuestion) {
@@ -126,9 +146,6 @@ export default function Ask({
     setIdeasOpen(false);
   };
 
-  const typeLabel = (type: CaptureRecord['type']) =>
-    t(language, type === 'photo' ? 'photo' : type === 'voice' ? 'voice' : 'noteType');
-
   const nanoBannerBody =
     nanoStatus === 'downloading'
       ? t(language, 'nanoDownloading')
@@ -144,8 +161,8 @@ export default function Ask({
     <div className="mx-auto flex w-full max-w-none flex-col gap-5 xl:grid xl:grid-cols-[minmax(0,1fr)_22rem] xl:items-start xl:gap-8">
       <div className="flex min-w-0 flex-col gap-5">
         <div>
-          <h1 className="font-serif text-[26px] font-bold tracking-tight md:text-[30px]">{t(language, 'ask')}</h1>
-          <p className="mt-1 text-[12px] text-ink2">{t(language, 'askSubtitle')}</p>
+          <h1 className="font-serif text-3xl font-bold tracking-tight md:text-4xl">{t(language, 'ask')}</h1>
+          <p className="mt-1 text-sm text-ink2">{t(language, 'askSubtitle')}</p>
         </div>
 
         <form
@@ -157,6 +174,7 @@ export default function Ask({
         >
           <Search size={18} className="shrink-0 text-accent" />
           <input
+            ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t(language, 'askPlaceholder')}
@@ -185,8 +203,8 @@ export default function Ask({
 
         {showDiscovery && suggestions.length > 0 && (
           <div className="space-y-2">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-ink3">
-              {language === 'vi' ? 'Hỏi từ ký ức của bạn' : 'From your memories'}
+            <p className="text-xs font-bold uppercase tracking-wide text-ink3">
+              {t(language, 'fromYourMemories')}
             </p>
             <div className="flex flex-wrap gap-2">
               {suggestions.map((suggestion) => (
@@ -197,7 +215,7 @@ export default function Ask({
                     setQuery(suggestion.question);
                     void submit(suggestion.question, suggestion.captureId);
                   }}
-                  className="min-h-11 rounded-full border border-line2 bg-canvas px-3.5 py-2 text-[11.5px] font-semibold text-ink2 transition-colors hover:border-accent hover:text-accent"
+                  className="min-h-11 rounded-full border border-line2 bg-canvas px-3.5 py-2 text-xs font-semibold text-ink2 transition-colors hover:border-accent hover:text-accent"
                 >
                   {suggestion.question}
                 </button>
@@ -208,7 +226,7 @@ export default function Ask({
 
         {showDiscovery && tags.length > 0 && (
           <div className="space-y-2">
-            <p className="text-[11px] font-bold uppercase tracking-wide text-ink3">{t(language, 'askTagsTitle')}</p>
+            <p className="text-xs font-bold uppercase tracking-wide text-ink3">{t(language, 'askTagsTitle')}</p>
             <TagFilterBar
               language={language}
               tags={tags}
@@ -231,7 +249,7 @@ export default function Ask({
         )}
 
         {activeTags.length > 0 && (
-          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-accent/30 bg-accent-soft px-3 py-2 text-[11.5px] font-bold text-accent">
+          <div className="flex flex-wrap items-center gap-1.5 rounded-xl border border-accent/30 bg-accent-soft px-3 py-2 text-xs font-bold text-accent">
             <span>{t(language, 'askScopedLabel')}:</span>
             {activeTags.map((tag) => (
               <button
@@ -239,7 +257,7 @@ export default function Ask({
                 type="button"
                 onClick={() => onActiveTagsChange?.(activeTags.filter((item) => item !== tag))}
                 aria-label={t(language, 'removeFilterAria', { label: `#${tag}` })}
-                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-canvas px-2.5 text-[11px] font-bold text-accent"
+                className="inline-flex min-h-11 items-center gap-1 rounded-full bg-canvas px-2.5 text-xs font-bold text-accent"
               >
                 #{tag} <X size={12} />
               </button>
@@ -248,7 +266,7 @@ export default function Ask({
               type="button"
               onClick={() => onActiveTagsChange?.([])}
               aria-label={t(language, 'clearScope')}
-              className="ml-auto min-h-11 rounded-full px-3 text-[11px] font-bold"
+              className="ml-auto min-h-11 rounded-full px-3 text-xs font-bold"
             >
               {t(language, 'clearScope')}
             </button>
@@ -258,7 +276,7 @@ export default function Ask({
         <div className="flex flex-wrap items-center gap-2">
           <div className="inline-flex w-fit items-center gap-1.5 rounded-full bg-teal-soft px-3 py-1.5">
             <span className={`h-1.5 w-1.5 animate-pulse-dot rounded-full ${online ? 'bg-teal' : 'bg-gold'}`} />
-            <span className="text-[11px] font-bold uppercase tracking-wide text-teal">
+            <span className="text-xs font-bold uppercase tracking-wide text-teal">
               {t(language, online ? 'onlineLive' : 'offlineLive')}
             </span>
           </div>
@@ -267,7 +285,7 @@ export default function Ask({
               type="button"
               onClick={() => setIdeasOpen((open) => !open)}
               aria-expanded={ideasOpen}
-              className="inline-flex min-h-11 items-center gap-1 rounded-full border border-line bg-canvas px-3 text-[11px] font-bold text-ink2 hover:border-accent"
+              className="inline-flex min-h-11 items-center gap-1 rounded-full border border-line bg-canvas px-3 text-xs font-bold text-ink2 hover:border-accent"
             >
               {ideasOpen ? t(language, 'hideSuggestions') : t(language, 'showSuggestions')}
               {ideasOpen ? <ChevronUp size={13} /> : <ChevronDown size={13} />}
@@ -276,7 +294,7 @@ export default function Ask({
         </div>
 
         {nanoStatus !== 'readily' && !nanoHintDismissed && (
-          <div className="flex items-center gap-2 rounded-xl bg-gold-soft px-3 py-1.5 text-[11px] text-ink2">
+          <div className="flex items-center gap-2 rounded-xl bg-gold-soft px-3 py-1.5 text-xs text-ink2">
             <AlertTriangle size={13} className="shrink-0 text-gold" />
             <span className="min-w-0 flex-1 leading-snug">{nanoBannerBody}</span>
             <button
@@ -291,7 +309,7 @@ export default function Ask({
         )}
 
         {error && (
-          <div role="alert" className="flex items-start gap-2.5 rounded-2xl border border-danger/30 bg-danger-soft p-3 text-[12px] text-danger">
+          <div role="alert" className="flex items-start gap-2.5 rounded-2xl border border-danger/30 bg-danger-soft p-3 text-sm text-danger">
             <AlertTriangle size={16} className="mt-0.5 shrink-0" />
             <p>{error}</p>
           </div>
@@ -303,7 +321,7 @@ export default function Ask({
             aria-live="polite"
             className="animate-pulse rounded-2xl border border-line bg-canvas p-4 shadow-sm"
           >
-            <div className="flex items-center gap-2 text-[11.5px] font-bold text-ink2">
+            <div className="flex items-center gap-2 text-xs font-bold text-ink2">
               <span className="h-2 w-2 animate-pulse-dot rounded-full bg-teal" />
               {t(language, 'searchingMemory')}
             </div>
@@ -318,7 +336,7 @@ export default function Ask({
             <div className={`flex items-center justify-between px-4 py-2.5 ${answer.notFound ? 'border-b border-gold/30 bg-gold-soft text-gold' : 'bg-teal text-white'}`}>
               <div className="flex items-center gap-1.5">
                 {answer.notFound ? <AlertTriangle size={16} /> : <CheckCircle2 size={16} />}
-                <span className="text-[11px] font-bold uppercase tracking-wider">
+                <span className="text-xs font-bold uppercase tracking-wider">
                   {answer.notFound ? t(language, 'notFound') : t(language, 'verified')}
                 </span>
               </div>
@@ -326,24 +344,24 @@ export default function Ask({
             </div>
             <div className="space-y-3 p-4">
               {asked && (
-                <p className="ml-auto w-fit max-w-[88%] rounded-2xl rounded-br-sm bg-ink px-3 py-2 text-[12.5px] text-canvas">
+                <p className="ml-auto w-fit max-w-[88%] rounded-2xl rounded-br-sm bg-ink px-3 py-2 text-sm text-canvas">
                   {asked}
                 </p>
               )}
               {answer.inferenceSource === 'IN_CLOUD' && (
-                <div className="flex items-center gap-2 rounded-xl border border-gold/30 bg-gold-soft px-3 py-2 text-[11px] font-semibold text-gold">
+                <div className="flex items-center gap-2 rounded-xl border border-gold/30 bg-gold-soft px-3 py-2 text-xs font-semibold text-gold">
                   <Cloud size={14} className="shrink-0" />
                   <span>{t(language, 'cloudFallbackNotice')}</span>
                 </div>
               )}
-              <p className={`font-serif text-[19px] font-bold leading-snug md:text-[28px] ${answer.notFound ? 'text-gold' : 'md:text-accent'}`}>
+              <p className={`font-serif text-xl font-bold leading-snug md:text-3xl ${answer.notFound ? 'text-gold' : 'text-accent'}`}>
                 {answer.text}
               </p>
               {answer.notFound && (
                 <div className="space-y-2.5 rounded-xl border border-line bg-surface2 px-3 py-2.5">
                   <div className="flex items-start gap-2">
                     <Sparkles size={15} className="mt-0.5 shrink-0 text-accent" />
-                    <p className="text-[11.5px] leading-snug text-ink2">{t(language, 'notFoundHint')}</p>
+                    <p className="text-xs leading-snug text-ink2">{t(language, 'notFoundHint')}</p>
                   </div>
                   {(activeTags.length > 0 || suggestions.length > 0) && (
                     <div className="flex flex-wrap gap-1.5">
@@ -354,7 +372,7 @@ export default function Ask({
                             onActiveTagsChange?.([]);
                             if (asked) void submit(asked, undefined, []);
                           }}
-                          className="min-h-11 rounded-full border border-accent/40 bg-accent-soft px-3 text-[11px] font-bold text-accent"
+                          className="min-h-11 rounded-full border border-accent/40 bg-accent-soft px-3 text-xs font-bold text-accent"
                         >
                           {t(language, 'clearScope')} ({activeTags.map((tag) => `#${tag}`).join(', ')})
                         </button>
@@ -367,7 +385,7 @@ export default function Ask({
                             setQuery(s.question);
                             void submit(s.question, s.captureId);
                           }}
-                          className="min-h-11 rounded-full border border-line bg-canvas px-3 text-[11px] font-semibold text-ink2 hover:border-accent"
+                          className="min-h-11 rounded-full border border-line bg-canvas px-3 text-xs font-semibold text-ink2 hover:border-accent"
                         >
                           {s.question}
                         </button>
@@ -380,6 +398,7 @@ export default function Ask({
               <div className="grid gap-2.5 lg:grid-cols-2">
                 {answer.sources.map((capture) => {
                   const match = capture.sourceMatch?.score;
+                  const thumb = thumbnailFor(capture);
                   // The local answer can be the summary itself; don't print it twice.
                   const plain = (s: string) => s.trim().replace(/[.!?]+$/, '');
                   const repeatsAnswer = plain(answer.text) === plain(capture.summary);
@@ -393,19 +412,19 @@ export default function Ask({
                         onClick={() => onOpenDetail(capture)}
                         className="flex w-full items-center gap-3 text-left"
                       >
-                        {capture.originalRef && capture.type === 'photo' ? (
-                          <img src={capture.originalRef} alt="" loading="lazy" decoding="async" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
+                        {thumb ? (
+                          <img src={thumb} alt="" loading="lazy" decoding="async" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
                         ) : (
                           <span className="grid h-14 w-14 shrink-0 place-items-center rounded-lg bg-teal-soft text-teal">
                             <BookOpen size={22} />
                           </span>
                         )}
                         <span className="min-w-0 flex-1">
-                          <span className={`block truncate ${repeatsAnswer ? 'text-[11px] font-semibold text-ink3' : 'text-[12.5px] font-bold'}`}>
+                          <span className={`block truncate ${repeatsAnswer ? 'text-xs font-semibold text-ink3' : 'text-sm font-bold'}`}>
                             {repeatsAnswer ? t(language, 'evidence') : capture.summary}
                           </span>
-                          <span className="mt-0.5 block text-[11px] text-ink3">
-                            {new Date(capture.capturedAt).toLocaleDateString(language === 'vi' ? 'vi-VN' : 'en-US')}
+                          <span className="mt-0.5 block text-xs text-ink3">
+                            {new Date(capture.capturedAt).toLocaleDateString(localeForLanguage(language))}
                             {technical && ` · ${t(language, 'match')} ${match !== undefined ? match.toFixed(2) : '—'}`}
                           </span>
                         </span>
@@ -419,7 +438,7 @@ export default function Ask({
                               type="button"
                               onClick={() => onTagNavigate?.(tag)}
                               aria-label={`#${tag}`}
-                              className="min-h-11 rounded-full bg-teal-soft px-2.5 py-0.5 text-[11px] font-bold text-teal hover:bg-teal hover:text-white"
+                              className="min-h-11 rounded-full bg-teal-soft px-2.5 py-0.5 text-xs font-bold text-teal hover:bg-teal hover:text-white"
                             >
                               #{tag}
                             </button>
@@ -431,12 +450,12 @@ export default function Ask({
                 })}
               </div>
 
-              <div className="flex items-center justify-between border-t border-line pt-3 text-[11px] text-ink3">
+              <div className="flex items-center justify-between border-t border-line pt-3 text-xs text-ink3">
                 <span>
                   {technical && `${answer.latencyMs} ms · `}
                   {answer.sources.length > 0
                     ? technical
-                      ? sourceCountLabel(language, answer.sources, typeLabel)
+                      ? sourceCountLabel(language, answer.sources, (type) => typeLabel(language, type))
                       : t(language, 'fromDevices', { n: answer.sources.length })
                     : t(language, 'fromDevice')}
                 </span>
@@ -446,7 +465,7 @@ export default function Ask({
         ) : (
           <div className="rounded-2xl border border-dashed border-line2 bg-canvas/50 px-5 py-10 text-center">
             <Sparkles size={26} className="mx-auto text-line2" />
-            <p className="mt-3 text-[13px] text-ink2">
+            <p className="mt-3 text-md text-ink2">
               {captures.length === 0 ? t(language, 'askSaveFirst') : t(language, 'askEmptyHint')}
             </p>
             {captures.length === 0 && onQuickCapture && (
@@ -454,21 +473,21 @@ export default function Ask({
                 <button
                   type="button"
                   onClick={() => onQuickCapture('photo')}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-accent-soft px-4 text-[12px] font-bold text-accent"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-accent-soft px-4 text-sm font-bold text-accent"
                 >
                   <Image size={14} /> {t(language, 'photo')}
                 </button>
                 <button
                   type="button"
                   onClick={() => onQuickCapture('voice')}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-teal-soft px-4 text-[12px] font-bold text-teal"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-teal-soft px-4 text-sm font-bold text-teal"
                 >
                   <Mic size={14} /> {t(language, 'record')}
                 </button>
                 <button
                   type="button"
                   onClick={() => onQuickCapture('note')}
-                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-gold-soft px-4 text-[12px] font-bold text-gold"
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-gold-soft px-4 text-sm font-bold text-gold"
                 >
                   <NotepadText size={14} /> {t(language, 'note')}
                 </button>
@@ -480,12 +499,12 @@ export default function Ask({
         {!answer && !pending && recentQuestions.length > 0 && (
           <div className="rounded-2xl border border-line bg-canvas p-4 shadow-sm">
             <div className="flex items-center justify-between">
-              <h2 className="text-[13px] font-bold">{t(language, 'recentQuestions')}</h2>
+              <h2 className="text-md font-bold">{t(language, 'recentQuestions')}</h2>
               {onClearRecent && (
                 <button
                   type="button"
                   onClick={onClearRecent}
-                  className="min-h-11 rounded-full px-3 text-[11px] font-bold text-ink3 hover:text-accent"
+                  className="min-h-11 rounded-full px-3 text-xs font-bold text-ink3 hover:text-accent"
                 >
                   {t(language, 'clearRecent')}
                 </button>
@@ -500,7 +519,7 @@ export default function Ask({
                     setQuery(question);
                     void submit(question);
                   }}
-                  className="flex min-h-11 w-full items-center justify-between rounded-xl border border-line bg-surface2 px-3 py-2 text-left text-[12px] font-semibold text-ink2 hover:border-accent"
+                  className="flex min-h-11 w-full items-center justify-between rounded-xl border border-line bg-surface2 px-3 py-2 text-left text-sm font-semibold text-ink2 hover:border-accent"
                 >
                   {question} <ArrowUpRight size={14} className="shrink-0 text-accent" />
                 </button>

@@ -1,8 +1,8 @@
-import { useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Search } from 'lucide-react';
 import type { Language } from '../types';
 import { t } from '../lib/i18n';
-import { sortTagOptions, UNTAGGED_VALUE, type TagOption } from '../lib/tagOptions';
+import { UNTAGGED_VALUE, type TagOption } from '../lib/tagOptions';
+import { useTagFilterList } from '../lib/tagFilterList';
 
 interface Props {
   language: Language;
@@ -27,26 +27,15 @@ export default function TagFilterBar({
   collapsedCount = 5,
   searchThreshold = 12,
 }: Props) {
-  const [expanded, setExpanded] = useState(false);
-  const [search, setSearch] = useState('');
-  const query = search.trim().toLocaleLowerCase();
-  const sorted = useMemo(
-    () => sortTagOptions(tags, activeTags, untaggedValue, language === 'vi' ? 'vi' : 'en'),
-    [tags, activeTags, untaggedValue, language],
-  );
-  const matching = query ? sorted.filter((option) => option.tag.toLocaleLowerCase().includes(query)) : sorted;
-  const collapsed = !expanded && !query;
-  const visible = collapsed ? matching.slice(0, collapsedCount) : matching;
-  const hiddenCount = collapsed ? sorted.length - visible.length : 0;
-  const showSearch = tags.length >= searchThreshold;
-  const untaggedLabel = t(language, 'untagged');
-  const showUntaggedChip =
-    showUntagged && (!query || untaggedLabel.toLocaleLowerCase().includes(query));
-  const noneSelected = activeTags.length === 0;
-  const untaggedSelected = activeTags.includes(untaggedValue);
+  const {
+    query, setQuery, expanded, setExpanded, sorted, matching, visible,
+    hiddenCount, showSearch, showUntaggedChip, untaggedLabel, noneSelected, untaggedSelected,
+  } = useTagFilterList({
+    tags, activeTags, untaggedValue, language, collapsedCount, searchThreshold, showUntagged,
+  });
 
   const chipClass = (selected: boolean) =>
-    `inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-[11px] font-bold transition-colors ${
+    `inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-bold transition-colors ${
       selected ? 'border-teal bg-teal text-white' : 'border-line bg-canvas text-ink2 hover:border-teal'
     }`;
 
@@ -54,7 +43,7 @@ export default function TagFilterBar({
     count !== undefined ? (
       <span
         aria-hidden="true"
-        className={`rounded-full px-1.5 text-[11px] font-bold ${selected ? 'bg-white/20 text-white' : 'bg-surface2 text-ink2'}`}
+        className={`rounded-full px-1.5 text-xs font-bold ${selected ? 'bg-white/20 text-white' : 'bg-surface2 text-ink2'}`}
       >
         {count}
       </span>
@@ -66,8 +55,8 @@ export default function TagFilterBar({
         <div className="flex items-center gap-2 rounded-xl border border-line bg-canvas px-3">
           <Search size={14} className="shrink-0 text-ink3" />
           <input
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
             placeholder={t(language, 'tagFilterSearch')}
             aria-label={t(language, 'tagFilterSearch')}
             className="min-h-11 min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-ink3"
@@ -107,7 +96,7 @@ export default function TagFilterBar({
             type="button"
             onClick={() => setExpanded(true)}
             aria-expanded={false}
-            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-3 py-1 text-[11px] font-bold text-accent"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-accent/30 bg-accent-soft px-3 py-1 text-xs font-bold text-accent"
           >
             {t(language, 'tagFilterMore', { n: hiddenCount })} <ChevronDown size={12} />
           </button>
@@ -133,16 +122,16 @@ export default function TagFilterBar({
         {expanded && sorted.length > collapsedCount && (
           <button
             type="button"
-            onClick={() => { setExpanded(false); setSearch(''); }}
+            onClick={() => { setExpanded(false); setQuery(''); }}
             aria-expanded
-            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-line bg-canvas px-3 py-1 text-[11px] font-bold text-ink2"
+            className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full border border-line bg-canvas px-3 py-1 text-xs font-bold text-ink2"
           >
             {t(language, 'tagFilterLess')} <ChevronUp size={12} />
           </button>
         )}
 
         {query && matching.length === 0 && (
-          <span className="text-[11px] text-ink2">{t(language, 'tagFilterNoMatches')}</span>
+          <span className="text-xs text-ink2">{t(language, 'tagFilterNoMatches')}</span>
         )}
       </div>
     </div>

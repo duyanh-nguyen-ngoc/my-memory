@@ -36,7 +36,7 @@ export default function CloudExtractDialog({ open, language, onAccept, onDecline
             <span className="grid h-10 w-10 shrink-0 place-items-center rounded-2xl bg-gold-soft text-gold">
               <Cloud size={20} />
             </span>
-            <h2 className="font-serif text-[18px] font-bold leading-snug text-ink">
+            <h2 className="font-serif text-xl font-bold leading-snug text-ink">
               {t(language, 'cloudExtractAgreeTitle')}
             </h2>
           </div>
@@ -50,7 +50,7 @@ export default function CloudExtractDialog({ open, language, onAccept, onDecline
           </button>
         </div>
 
-        <div className="mt-4 space-y-2.5 text-[12px] leading-relaxed text-ink2">
+        <div className="mt-4 space-y-2.5 text-sm leading-relaxed text-ink2">
           <p className="rounded-xl bg-surface2 p-3">{t(language, 'cloudExtractAgreePoint1')}</p>
           <p className="rounded-xl bg-surface2 p-3">{t(language, 'cloudExtractAgreePoint2')}</p>
           <p className="flex items-start gap-2 rounded-xl border border-teal/30 bg-teal-soft/50 p-3 font-semibold text-teal">
@@ -63,14 +63,14 @@ export default function CloudExtractDialog({ open, language, onAccept, onDecline
           <button
             type="button"
             onClick={onDecline}
-            className="min-h-11 flex-1 rounded-full border border-line bg-canvas px-4 py-2 text-[12px] font-bold text-ink2 hover:border-ink2"
+            className="min-h-11 flex-1 rounded-full border border-line bg-canvas px-4 py-2 text-sm font-bold text-ink2 hover:border-ink2"
           >
             {t(language, 'cloudExtractDecline')}
           </button>
           <button
             type="button"
             onClick={onAccept}
-            className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-accent px-4 py-2 text-[12px] font-bold text-white shadow-sm hover:bg-accent/90"
+            className="inline-flex min-h-11 flex-1 items-center justify-center gap-1.5 rounded-full bg-accent px-4 py-2 text-sm font-bold text-white shadow-sm hover:bg-accent/90"
           >
             <ShieldCheck size={15} /> {t(language, 'cloudExtractAccept')}
           </button>

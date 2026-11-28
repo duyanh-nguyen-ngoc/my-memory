@@ -2050,3 +2050,142 @@ its summary twice, and showed a 1/1/2000 timestamp.
 
       Note (2026-11-24): staged diff contains only source/docs/tests/SVG demo
       images; no secret patterns, `.env` files or App Check debug tokens found.
+
+## Ask UI: remove duplicated tag suggestions (2026-11-26)
+
+- [x] T1 `suggestQuestions`: drop the online `Total my #tag spending?` question and exclude tag names from `topicWords`, via a new `knownTags` param
+      Note: `topicWords` now reads only summary + entities and filters against
+      normalized `knownTags`; `shortTitle` passes tags through. Callers: Ask
+      passes the tag rail's tags, `captureView.askSuggestions` passes the
+      capture's own tags.
+- [x] T2 Guard: don't re-offer suggestions already present in `recentQuestions`
+      Note: `suggestQuestions` takes `recentQuestions` and skips normalized
+      matches in `add()`.
+- [x] T3 Tests for tag-free suggestions and preserved content questions
+      Note: replaced the old "tag-total when online" test with one asserting no
+      tag names, no `#`/`total` question, and no recent-question repeats; the
+      expiry/wifi/content tests still pass. 44/44 tests.
+- [x] T4 Docs marks + full verification
+      Note: typecheck, lint, 44/44 tests, build (`index-D5nMnuOT.js`). Browser
+      with a `#myphoto` tag added: the 5 suggestion chips contain no tag name
+      and no "Total my #" chip, while "Ask by tag" shows `#myphoto`.
+
+## Deploy: Ask suggestions de-duplication (2026-11-26)
+
+- [x] Deploy the current `dist/` build (`index-D5nMnuOT.js`) to Firebase
+      Hosting for `my-memory-hybrid-2026` and verify the live URL serves the
+      new assets.
+
+      Note (2026-11-26): Hosting release completed. A cache-busted live HTML
+      request serves `index-D5nMnuOT.js` and `index-6kKqwlW5.css`; the hashed
+      JS and `/sw.js` return HTTP 200. Source remains uncommitted per owner
+      workflow.
+
+## Ask UI: one query input (2026-11-26)
+
+Owner: having both the top-bar "Search memories… (Ctrl/⌘K)" field and the Ask
+page's "Ask your memory…" field is duplicated UI — both call the same
+`buildAnswer`. Keep the Ask input as the single query box.
+
+- [x] T1 Remove the search form/input from `DesktopTopBar` (keep capture + language buttons)
+- [x] T2 Remove `onSearch`/`handleTopSearch` wiring in `App`; remove `topSearchPlaceholder` EN/VI strings
+      Note: Ctrl/⌘K shortcut moved to the Ask page input so the capability is
+      kept with the single query box.
+- [x] T3 Docs marks + full verification
+      Note: typecheck, lint, 44/44 tests, build (`index-D3Mq8GG-.js`). Browser:
+      0 top-bar query inputs, 1 Ask query box, Ctrl+K focuses it, no errors.
+
+## Deploy: single query input (2026-11-26)
+
+- [x] Deploy the current `dist/` build (`index-D3Mq8GG-.js`) to Firebase
+      Hosting for `my-memory-hybrid-2026` and verify the live URL serves the
+      new assets.
+
+      Note (2026-11-26): Hosting release completed. A cache-busted live HTML
+      request serves `index-D3Mq8GG-.js` and `index-6kKqwlW5.css`; the hashed
+      JS and `/sw.js` return HTTP 200. Source remains uncommitted per owner
+      workflow.
+
+## UI code review fixes (2026-11-28)
+
+Scope: owner asked for all UI/code findings from the 2026-11-28 review.
+Product/docs findings (ARCHITECTURE.md, req-web-app.md, README pitch) are
+explicitly **out of scope** in this pass. No inference, privacy, citation,
+forgetting or Firestore behaviour changes. No commit/deploy (owner workflow).
+
+### Phase 1 — Images & performance
+
+- [x] P1 Add a small generated `thumbnail` data URL to `CaptureRecord` and the
+      capture pipeline (`src/lib/thumbnails.ts`, `src/types.ts`, `App.tsx`);
+      render thumbnails instead of full-resolution base64 in cards, collections,
+      Ask sources, Trash and tag rails. The original stays read-only evidence.
+- [x] P2 Paginate the group-by-tag view in `Memories` (same "Show more" rule as
+      the flat grid) and cap/limit the largest mounts; memoize derived data in
+      `App` and list computations in `Memories`.
+- [x] P3 Replace serial `await saveCapture` loops in `syncTagSuggestions` and
+      tag-group accept with parallel/batched writes.
+
+### Phase 2 — i18n correctness
+
+- [x] I1 Replace English literals persisted into capture summaries/toasts
+      (`App.tsx`) with i18n strings chosen by the capture language.
+- [x] I2 Replace every inline `language === 'vi' ? … : …` string with `t()`
+      keys; add a shared date-locale helper.
+- [x] I3 Delete dead EN/VI key families from removed features (`groups`,
+      `flow7`, `previewPanel`, `demo*`, etc.), the unused `busy` prop and the
+      unused `--color-accent-bright` token.
+
+### Phase 3 — Structure & duplication
+
+- [x] S1 Colocate App's scattered state: a single session-reset function and
+      custom hooks for the cloud-extract consent machine and derived data;
+      keep behaviour unchanged.
+- [x] S2 Extract `Memories`' inline tag-group review modal and capture
+      composers into components under `src/components/capture/`.
+- [x] S3 Unify `TagRail` / `TagFilterBar` behind one shared implementation
+      with an orientation prop; keep both call sites and behaviour intact.
+- [x] S4 Extract duplicated helpers (`typeLabel`, `TYPE_STYLE`, days-left,
+      date options, ask input box) into shared modules; unify the three
+      trash-confirm UI patterns behind one reusable dialog.
+- [x] S5 Replace the `Memories` view auto-switch `useEffect` with explicit
+      transitions in the filter handlers.
+
+### Phase 4 — Accessibility & dialogs
+
+- [x] A1 Give the onboarding overlay real dialog semantics (role, aria-modal,
+      focus trap, scroll lock) and make `next()` reject-safe with try/finally.
+- [x] A2 Fix the Toast countdown: stable callbacks and a pure updater so any
+      App re-render does not restart the 5s timer (StrictMode-safe).
+- [x] A3 Replace `window.confirm` for sensitive-cloud consent with the
+      existing accessible dialog pattern.
+- [x] A4 Fix a11y labels: detail prev/next, card root label, card overflow
+      menu roles, skip link; add mobile swipe navigation to the detail sheet.
+- [x] A5 Share one breakpoint constant between `useMediaQuery` and Tailwind
+      classes (no comment-coupled `80rem` literal).
+
+### Phase 5 — Visual system & verification
+
+- [x] V1 Add a tokenized type scale and replace ad-hoc fractional font sizes.
+- [x] V2 Implement dark mode via `prefers-color-scheme` with the warm palette
+      described in the design system; no manual theme toggle in this pass.
+- [x] V3 Verify `npm run typecheck && npm run lint && npm test && npm run
+      build` plus demo-mode browser checks at 1440px and 375px; record notes
+      under completed tasks above.
+
+      Note (2026-11-28): all automated checks pass — typecheck, lint, 47/47
+      tests (3 new shared-helper tests), production build. Live browser checks
+      at 1440px/375px were NOT run: this environment has no browser binary or
+      Playwright/Puppeteer installation, so dark-mode rendering, swipe
+      navigation, dialog traps and the thumbnail pipeline remain UNVERIFIED in
+      a real browser. S1 grouped the five cloud-extract hooks into one state
+      machine and added a single session reset; Memories/App remain large
+      components (S2 extracted three subcomponents rather than a full rewrite).
+      S3 unified the shared sort/collapse/search logic via `useTagFilterList`
+      while keeping the two distinct layouts. Product/README/ARCHITECTURE doc
+      findings from the same review were deliberately out of scope.
+
+      Deploy & commit (2026-11-28, owner approved): Hosting release for
+      `my-memory-hybrid-2026` completed with `index-Bw5VsJUW.js` /
+      `index-BTOW6dUn.css`; a cache-busted live HTML request served both
+      hashed assets and `/sw.js` returned HTTP 200. Committed afterwards;
+      no `.env`, credentials or App Check debug tokens staged.

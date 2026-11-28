@@ -1,6 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Check,
   Cloud,
   Image,
   Maximize2,
@@ -8,7 +7,6 @@ import {
   Mic,
   MoreVertical,
   NotepadText,
-  Pencil,
   RefreshCw,
   ShieldCheck,
   Sparkles,
@@ -16,19 +14,26 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import type { CaptureRecord, CaptureType, ExtractionRequest, Language, TagGroupProposal } from '../types';
+import type { CaptureRecord, ExtractionRequest, Language, TagGroupProposal } from '../types';
 import { extractPhotoCapturedAt } from '../lib/exif';
 import { countByType, matchesDateFilter, paginate, type DateFilter, type TypeFilter } from '../lib/dateFilter';
 import { tagCollections, recentCaptures, pickInspected, type TagCollection } from '../lib/collections';
 import { filterByTags, toggleTagSelection, UNTAGGED_VALUE } from '../lib/tagOptions';
 import { formatBytes } from '../lib/storage';
-import { t } from '../lib/i18n';
-import { useDialog, useOutsideDismiss } from '../lib/useDialog';
+import { XL_MEDIA_QUERY } from '../lib/breakpoints';
+import { DATE_OPTIONS, typeLabel, TYPE_STYLE } from '../lib/uiFormat';
+import { thumbnailFor } from '../lib/thumbnails';
+import { localeForLanguage, t } from '../lib/i18n';
+import { useOutsideDismiss } from '../lib/useDialog';
 import { useOnlineStatus } from '../lib/useOnlineStatus';
 import { useMediaQuery } from '../lib/useMediaQuery';
 import { SourceBadge } from './Hud';
 import TagFilterBar from './TagFilterBar';
 import CaptureInspector from './CaptureInspector';
+import TagGroupReview from './capture/TagGroupReview';
+import NoteComposer from './capture/NoteComposer';
+import VoiceDraftCard, { type VoiceDraft } from './capture/VoiceDraftCard';
+import ConfirmDialog from './ConfirmDialog';
 
 interface Props {
   captures: CaptureRecord[];
@@ -71,28 +76,10 @@ interface Props {
   onRequestCloudExtract?: () => void;
 }
 
-const TYPE_STYLE: Record<CaptureType, string> = {
-  photo: 'bg-accent-soft text-accent',
-  voice: 'bg-teal-soft text-teal',
-  note: 'bg-gold-soft text-gold',
-};
-
-function typeLabel(language: Language, type: CaptureType): string {
-  const key = type === 'photo' ? 'photo' : type === 'voice' ? 'voice' : 'noteType';
-  return t(language, key);
-}
-
 function greeting(language: Language): string {
   const hour = new Date().getHours();
   const key = hour < 12 ? 'goodMorning' : hour < 18 ? 'goodAfternoon' : 'goodEvening';
   return t(language, key);
-}
-
-interface VoiceDraft {
-  blob?: Blob;
-  mimeType?: string;
-  url?: string;
-  error?: string;
 }
 
 interface ImportProgress {
@@ -161,7 +148,6 @@ export default function Memories({
   const mountedRef = useRef(true);
   const recordingPendingRef = useRef(false);
   const [noteOpen, setNoteOpen] = useState(false);
-  const [noteText, setNoteText] = useState('');
   const [recording, setRecording] = useState(false);
   const [voiceDraft, setVoiceDraft] = useState<VoiceDraft | null>(null);
   const [voiceText, setVoiceText] = useState('');
@@ -180,6 +166,7 @@ export default function Memories({
     sharedActiveTags.length > 0 ? 'all' : 'overview',
   );
   const [page, setPage] = useState(0);
+  const [groupPage, setGroupPage] = useState(0);
   const [showAllCollections, setShowAllCollections] = useState(false);
   const [tagsOpen, setTagsOpen] = useState(false);
   const [datesOpen, setDatesOpen] = useState(false);
@@ -189,28 +176,32 @@ export default function Memories({
   const typesRef = useRef<HTMLDivElement>(null);
   const datesRef = useRef<HTMLDivElement>(null);
   const tagsRef = useRef<HTMLDivElement>(null);
-  const suggestionsRef = useRef<HTMLDivElement>(null);
-  const trashConfirmRef = useRef<HTMLDivElement>(null);
   useOutsideDismiss(typesRef, typesOpen, () => setTypesOpen(false));
   useOutsideDismiss(datesRef, datesOpen, () => setDatesOpen(false));
   useOutsideDismiss(tagsRef, tagsOpen, () => setTagsOpen(false));
-  useDialog(suggestionsRef, suggestionsOpen, () => onSuggestionsOpenChange(false));
-  useDialog(trashConfirmRef, Boolean(confirmTrash), () => setConfirmTrash(null));
   const online = useOnlineStatus();
-  // Must match Tailwind's xl breakpoint (80rem).
-  const wide = useMediaQuery('(min-width: 80rem)');
+  const wide = useMediaQuery(XL_MEDIA_QUERY);
   const UNTAGGED = UNTAGGED_VALUE;
 
-  // The desktop tag rail (SideNav) and Ask evidence cards change activeTags
-  // without going through toggleTag(); keep the list view and paging in sync
-  // so an externally selected tag always shows its captures.
+  // Only external filter changes (desktop SideNav, Ask evidence cards) need to
+  // pull Overview into the list view. Local controls call setView explicitly;
+  // tracking the previous external values keeps the effect from firing on every
+  // local state change and from depending on `view` itself.
+  const externalFiltersKey = `${sharedActiveTags.join('\u0000')}|${groupByTag}|${typeFilter}|${dateFilter}`;
+  const previousExternalFilters = useRef(externalFiltersKey);
   useEffect(() => {
-    if (activeTags.length > 0 && view === 'overview') setView('all');
-    else if (activeTags.length === 0 && view === 'collection') setView('all');
-    if (groupByTag && view === 'overview') setView('all');
-    if ((typeFilter !== 'all' || dateFilter !== 'all') && view === 'overview') setView('all');
+    if (previousExternalFilters.current === externalFiltersKey) return;
+    previousExternalFilters.current = externalFiltersKey;
+    setView((current) =>
+      sharedActiveTags.length > 0 || groupByTag || typeFilter !== 'all' || dateFilter !== 'all'
+        ? 'all'
+        : current === 'collection'
+          ? 'all'
+          : current,
+    );
     setPage(0);
-  }, [activeTags, groupByTag, typeFilter, dateFilter, view]);
+    setGroupPage(0);
+  }, [externalFiltersKey, sharedActiveTags.length, groupByTag, typeFilter, dateFilter]);
 
   const stopTracks = () => {
     streamRef.current?.getTracks().forEach((track) => track.stop());
@@ -356,44 +347,77 @@ export default function Memories({
     }
   };
 
-  const visibleCaptures = captures.filter((c) => c.retentionState !== 'trashed');
-  const allTags = Array.from(new Set(visibleCaptures.flatMap((c) => c.tags || []))).sort((a, b) =>
-    a.localeCompare(b),
+  const visibleCaptures = useMemo(
+    () => captures.filter((c) => c.retentionState !== 'trashed'),
+    [captures],
+  );
+  const allTags = useMemo(
+    () => Array.from(new Set(visibleCaptures.flatMap((c) => c.tags || []))).sort((a, b) =>
+      a.localeCompare(b),
+    ),
+    [visibleCaptures],
   );
   const hasUntagged = visibleCaptures.some((c) => !(c.tags || []).length);
   const untaggedCount = visibleCaptures.filter((c) => !(c.tags || []).length).length;
-  const tagCounts = new Map<string, number>();
-  visibleCaptures.forEach((capture) => {
-    (capture.tags || []).forEach((tag) => tagCounts.set(tag, (tagCounts.get(tag) || 0) + 1));
-  });
-  const tagOptions = Array.from(tagCounts, ([tag, count]) => ({ tag, count }));
-  const typeCounts = countByType(visibleCaptures);
-  const selectedTags = activeTags.filter((tag) => tag === UNTAGGED || allTags.includes(tag));
-  const tagFiltered = filterByTags(visibleCaptures, selectedTags, UNTAGGED);
-  const typeFiltered = typeFilter === 'all' ? tagFiltered : tagFiltered.filter((c) => c.type === typeFilter);
-  const dateFiltered = typeFiltered.filter((c) => matchesDateFilter(c.capturedAt, dateFilter));
-  const collections: TagCollection[] = tagCollections(visibleCaptures);
-  const recent = recentCaptures(visibleCaptures);
-  const gridItems = view === 'overview' ? [] : dateFiltered;
-  const pagedItems = paginate(gridItems, page, 60);
+  const tagOptions = useMemo(() => {
+    const counts = new Map<string, number>();
+    visibleCaptures.forEach((capture) => {
+      (capture.tags || []).forEach((tag) => counts.set(tag, (counts.get(tag) || 0) + 1));
+    });
+    return Array.from(counts, ([tag, count]) => ({ tag, count }));
+  }, [visibleCaptures]);
+  const typeCounts = useMemo(() => countByType(visibleCaptures), [visibleCaptures]);
+  const selectedTags = useMemo(
+    () => activeTags.filter((tag) => tag === UNTAGGED || allTags.includes(tag)),
+    [activeTags, allTags, UNTAGGED],
+  );
+  const tagFiltered = useMemo(
+    () => filterByTags(visibleCaptures, selectedTags, UNTAGGED),
+    [visibleCaptures, selectedTags, UNTAGGED],
+  );
+  const dateFiltered = useMemo(
+    () =>
+      typeFilter === 'all'
+        ? tagFiltered
+        : tagFiltered.filter((c) => c.type === typeFilter),
+    [tagFiltered, typeFilter],
+  ).filter((c) => matchesDateFilter(c.capturedAt, dateFilter));
+  const collections: TagCollection[] = useMemo(
+    () => tagCollections(visibleCaptures),
+    [visibleCaptures],
+  );
+  const recent = useMemo(() => recentCaptures(visibleCaptures), [visibleCaptures]);
+  const gridItems = useMemo(
+    () => (view === 'overview' ? [] : dateFiltered),
+    [view, dateFiltered],
+  );
+  const pagedItems = useMemo(() => paginate(gridItems, page, 60), [gridItems, page]);
   const hasMore = pagedItems.length < gridItems.length;
-  const visibleIds = gridItems.length ? gridItems.map((capture) => capture.id) : visibleCaptures.map((capture) => capture.id);
+  const visibleIds = useMemo(
+    () => gridItems.length ? gridItems.map((capture) => capture.id) : visibleCaptures.map((capture) => capture.id),
+    [gridItems, visibleCaptures],
+  );
   const previewSource = view === 'overview' ? visibleCaptures : gridItems;
   const inspectedCapture = wide && previewEnabled
     ? pickInspected(previewSource, inspectedId ?? null)
     : null;
-  const resetPaging = () => setPage(0);
+  const resetPaging = () => {
+    setPage(0);
+    setGroupPage(0);
+  };
 
   // Group-by-tag is a view only: each capture appears once, under its first tag.
-  const tagSections: { tag: string; items: CaptureRecord[] }[] = [];
-  if (groupByTag) {
+  const tagSections = useMemo(() => {
+    if (!groupByTag) return [];
+    const sections: { tag: string; items: CaptureRecord[] }[] = [];
     for (const tag of [...allTags, ...(hasUntagged ? [UNTAGGED] : [])]) {
       const items = dateFiltered.filter((c) =>
         tag === UNTAGGED ? !(c.tags || []).length : (c.tags || [])[0] === tag,
       );
-      if (items.length) tagSections.push({ tag, items });
+      if (items.length) sections.push({ tag, items });
     }
-  }
+    return sections;
+  }, [groupByTag, allTags, hasUntagged, UNTAGGED, dateFiltered]);
 
   const renderCardMenu = (capture: CaptureRecord) =>
     onManualTrash ? (
@@ -402,17 +426,19 @@ export default function Memories({
           type="button"
           onClick={() => setOpenMenuId((id) => (id === capture.id ? null : capture.id))}
           aria-label={t(language, 'cardActions')}
+          aria-haspopup="menu"
           aria-expanded={openMenuId === capture.id}
           className="grid min-h-11 min-w-11 place-items-center rounded-full p-1 text-ink2 transition-colors hover:bg-surface2"
         >
           <MoreVertical size={16} />
         </button>
         {openMenuId === capture.id && (
-          <div className="absolute right-0 top-10 z-20 w-44 rounded-xl border border-line bg-canvas p-1 shadow-lg">
+          <div role="menu" className="absolute right-0 top-10 z-20 w-44 rounded-xl border border-line bg-canvas p-1 shadow-lg">
             <button
               type="button"
+              role="menuitem"
               onClick={() => { setOpenMenuId(null); setConfirmTrash(capture); }}
-              className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 text-[12px] font-semibold text-danger hover:bg-danger-soft"
+              className="flex min-h-11 w-full items-center gap-2 rounded-lg px-2.5 text-sm font-semibold text-danger hover:bg-danger-soft"
             >
               <Trash2 size={14} /> {t(language, 'moveToTrash')}
             </button>
@@ -439,16 +465,15 @@ export default function Memories({
       <button
         type="button"
         onClick={() => openCapture(capture)}
-        aria-label={reviewPending ? t(language, 'expiryReviewPending') : capture.summary}
         className="block w-full text-left"
       >
         {reviewPending ? (
-          <div className="flex aspect-[4/3] w-full items-center justify-center bg-gold-soft px-4 text-center text-[11px] font-semibold text-gold">
+          <div className="flex aspect-[4/3] w-full items-center justify-center bg-gold-soft px-4 text-center text-xs font-semibold text-gold">
             {t(language, 'expiryReviewPending')}
           </div>
         ) : capture.originalRef && capture.type === 'photo' ? (
           <img
-            src={capture.originalRef}
+            src={thumbnailFor(capture)}
             alt=""
             loading="lazy"
             decoding="async"
@@ -461,41 +486,41 @@ export default function Memories({
         )}
         <div className="flex flex-col gap-1.5 p-3.5">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className={`rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide ${TYPE_STYLE[capture.type]}`}>
+            <span className={`rounded-full px-2 py-0.5 text-xxs font-bold uppercase tracking-wide ${TYPE_STYLE[capture.type]}`}>
               {typeLabel(language, capture.type)}
             </span>
             {capture.protectedReason && (
-              <span className="inline-flex items-center gap-1 rounded-full bg-teal-soft px-2 py-0.5 text-[10px] font-bold text-teal">
+              <span className="inline-flex items-center gap-1 rounded-full bg-teal-soft px-2 py-0.5 text-xxs font-bold text-teal">
                 <ShieldCheck size={11} /> {t(language, 'alwaysProtected')}
               </span>
             )}
             {capture.demo && (
-              <span className="rounded-full bg-surface2 px-2 py-0.5 text-[10px] font-semibold text-ink3">
+              <span className="rounded-full bg-surface2 px-2 py-0.5 text-xxs font-semibold text-ink3">
                 {t(language, 'demoData')}
               </span>
             )}
           </div>
           {reviewPending ? (
-            <p className="line-clamp-2 break-words text-[12px] font-semibold leading-snug text-gold">
+            <p className="line-clamp-2 break-words text-sm font-semibold leading-snug text-gold">
               {t(language, 'expiryReviewPending')}
             </p>
           ) : (
             <>
-              <p className="line-clamp-2 break-words text-[14px] font-bold leading-snug">{capture.summary}</p>
+              <p className="line-clamp-2 break-words text-lg font-bold leading-snug">{capture.summary}</p>
               {capture.derivedText && (
-                <p className="line-clamp-2 text-[12px] leading-snug text-ink2">{capture.derivedText}</p>
+                <p className="line-clamp-2 text-sm leading-snug text-ink2">{capture.derivedText}</p>
               )}
             </>
           )}
           {copies > 1 && (
-            <span className="inline-flex w-fit items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-[10px] font-bold text-accent">
+            <span className="inline-flex w-fit items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xxs font-bold text-accent">
               {t(language, 'duplicateCopies', { n: copies })}
             </span>
           )}
           {capture.tags && capture.tags.length > 0 && (
             <div className="flex flex-wrap gap-1">
               {capture.tags.map((tag) => (
-                <span key={tag} className="rounded-full bg-teal-soft px-2 py-0.5 text-[10px] font-bold text-teal">
+                <span key={tag} className="rounded-full bg-teal-soft px-2 py-0.5 text-xxs font-bold text-teal">
                   #{tag}
                 </span>
               ))}
@@ -503,8 +528,8 @@ export default function Memories({
           )}
           <div className="mt-1 flex flex-wrap items-center gap-2">
             <SourceBadge source={capture.inferenceSource} language={language} plain={!technical} interactive={false} capture />
-            <span className="text-[11px] text-ink3">
-              {new Date(capture.capturedAt).toLocaleDateString(language === 'vi' ? 'vi-VN' : 'en-US', {
+            <span className="text-xs text-ink3">
+              {new Date(capture.capturedAt).toLocaleDateString(localeForLanguage(language), {
                 day: 'numeric', month: 'short',
               })}
             </span>
@@ -517,7 +542,7 @@ export default function Memories({
             type="button"
             onClick={() => onOpenDetail(capture, visibleIds)}
             aria-label={t(language, 'openFullView')}
-            className="inline-flex min-h-11 items-center gap-1 rounded-full px-2.5 text-[11.5px] font-bold text-accent hover:bg-accent-soft"
+            className="inline-flex min-h-11 items-center gap-1 rounded-full px-2.5 text-xs font-bold text-accent hover:bg-accent-soft"
           >
             <Maximize2 size={14} /> {t(language, 'expandSpace')}
           </button>
@@ -527,7 +552,7 @@ export default function Memories({
             type="button"
             onClick={() => onAskAbout(capture)}
             aria-label={t(language, 'askAboutCapture')}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-2.5 text-[11.5px] font-bold text-teal hover:bg-teal-soft"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full px-2.5 text-xs font-bold text-teal hover:bg-teal-soft"
           >
             <MessageCircle size={14} /> {t(language, 'ask')}
           </button>
@@ -549,8 +574,8 @@ export default function Memories({
   const renderSection = (title: string, items: CaptureRecord[], badge?: string) => (
     <section className="space-y-2.5">
       <div className="flex items-center justify-between gap-2 px-0.5">
-        <h2 className="font-serif text-[17px] font-bold tracking-tight">{title}</h2>
-        <span className="shrink-0 rounded-full border border-line bg-canvas px-2 py-0.5 text-[11px] font-semibold text-ink2">
+        <h2 className="font-serif text-xl font-bold tracking-tight">{title}</h2>
+        <span className="shrink-0 rounded-full border border-line bg-canvas px-2 py-0.5 text-xs font-semibold text-ink2">
           {badge || `${items.length} ${t(language, 'groupEntries')}`}
         </span>
       </div>
@@ -558,13 +583,7 @@ export default function Memories({
     </section>
   );
 
-  const dateOptions: { value: DateFilter; key: 'anyTime' | 'thisWeek' | 'thisMonth' | 'thisYear' | 'older' }[] = [
-    { value: 'all', key: 'anyTime' },
-    { value: 'week', key: 'thisWeek' },
-    { value: 'month', key: 'thisMonth' },
-    { value: 'year', key: 'thisYear' },
-    { value: 'older', key: 'older' },
-  ];
+  const dateOptions = DATE_OPTIONS;
   const typeOptions: TypeFilter[] = ['all', 'photo', 'voice', 'note'];
   const typeLabelFor = (value: TypeFilter) =>
     value === 'all' ? t(language, 'allMemoriesCount') : t(language, value === 'photo' ? 'photosCount' : value === 'voice' ? 'voiceCount' : 'notesCount');
@@ -602,11 +621,11 @@ export default function Memories({
       <div className="flex min-w-0 flex-col gap-5">
         <div className="flex flex-wrap items-end justify-between gap-3 md:rounded-3xl md:border md:border-line md:bg-canvas md:p-5 md:shadow-sm">
           <div className="min-w-0">
-            <p className="text-[12px] font-semibold text-ink3">
+            <p className="text-sm font-semibold text-ink3">
               {greeting(language)}
               {displayName ? `, ${displayName.trim().split(/\s+/)[0]}` : ''}
             </p>
-            <h1 className="font-serif text-[26px] font-bold leading-tight tracking-tight">
+            <h1 className="font-serif text-3xl font-bold leading-tight tracking-tight">
               {view === 'collection' && selectedTags.length > 0
                 ? selectedTags
                     .map((tag) => (tag === UNTAGGED ? t(language, 'untagged') : `#${tag}`))
@@ -615,7 +634,7 @@ export default function Memories({
                   ? t(language, 'allMemoriesView')
                   : t(language, 'overview')}
             </h1>
-            <p className="mt-1 text-[12px] text-ink2">
+            <p className="mt-1 text-sm text-ink2">
               {t(language, 'momentsRemembered', { n: visibleCaptures.length })}
             </p>
           </div>
@@ -624,7 +643,7 @@ export default function Memories({
               type="button"
               onClick={() => { setView('overview'); setActiveTags([]); resetPaging(); }}
               aria-pressed={view === 'overview'}
-              className={`inline-flex min-h-11 items-center rounded-full border px-3 text-[11px] font-bold ${view === 'overview' ? 'border-teal bg-teal text-white' : 'border-line bg-canvas text-ink2'}`}
+              className={`inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-bold ${view === 'overview' ? 'border-teal bg-teal text-white' : 'border-line bg-canvas text-ink2'}`}
             >
               {t(language, 'overview')}
             </button>
@@ -632,7 +651,7 @@ export default function Memories({
               type="button"
               onClick={() => { setView('all'); setActiveTags([]); resetPaging(); }}
               aria-pressed={view === 'all'}
-              className={`inline-flex min-h-11 items-center rounded-full border px-3 text-[11px] font-bold ${view === 'all' ? 'border-teal bg-teal text-white' : 'border-line bg-canvas text-ink2'}`}
+              className={`inline-flex min-h-11 items-center rounded-full border px-3 text-xs font-bold ${view === 'all' ? 'border-teal bg-teal text-white' : 'border-line bg-canvas text-ink2'}`}
             >
               {t(language, 'allMemoriesView')}
             </button>
@@ -642,7 +661,7 @@ export default function Memories({
                 onClick={onTogglePreview}
                 aria-label={t(language, 'ariaTogglePreview')}
                 aria-pressed={previewEnabled}
-                className="hidden min-h-11 items-center gap-1 rounded-full border border-line bg-canvas px-3 text-[11px] font-bold text-ink2 xl:inline-flex"
+                className="hidden min-h-11 items-center gap-1 rounded-full border border-line bg-canvas px-3 text-xs font-bold text-ink2 xl:inline-flex"
               >
                 <Image size={13} /> {previewEnabled ? t(language, 'hidePreviewPanel') : t(language, 'showPreviewPanel')}
               </button>
@@ -655,7 +674,7 @@ export default function Memories({
             type="button"
             onClick={() => photoInputRef.current?.click()}
             disabled={busy || Boolean(importProgress?.active)}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-accent-soft px-3.5 text-[11.5px] font-bold text-accent disabled:opacity-50"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-accent-soft px-3.5 text-xs font-bold text-accent disabled:opacity-50"
           >
             <Image size={14} /> {t(language, 'photo')}
           </button>
@@ -663,18 +682,18 @@ export default function Memories({
             type="button"
             onClick={toggleRecording}
             disabled={(busy || Boolean(importProgress?.active)) && !recording}
-            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-[11.5px] font-bold disabled:opacity-50 ${recording ? 'bg-danger-soft text-danger' : 'bg-teal-soft text-teal'}`}
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3.5 text-xs font-bold disabled:opacity-50 ${recording ? 'bg-danger-soft text-danger' : 'bg-teal-soft text-teal'}`}
           >
             <Mic size={14} /> {recording ? t(language, 'recording') : t(language, 'record')}
           </button>
           <button
             type="button"
             onClick={() => { if (!noteOpen) clearDraft(); setNoteOpen(!noteOpen); }}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-gold-soft px-3.5 text-[11.5px] font-bold text-gold"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-gold-soft px-3.5 text-xs font-bold text-gold"
           >
             <NotepadText size={14} /> {t(language, 'note')}
           </button>
-          <span className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[10.5px] font-bold uppercase ${online ? 'bg-teal-soft text-teal' : 'bg-gold-soft text-gold'}`}>
+          <span className={`ml-auto inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xxs font-bold uppercase ${online ? 'bg-teal-soft text-teal' : 'bg-gold-soft text-gold'}`}>
             <span className={`h-1.5 w-1.5 animate-pulse-dot rounded-full ${online ? 'bg-teal' : 'bg-gold'}`} />
             {t(language, online ? 'onlineLive' : 'offlineLive')}
           </span>
@@ -689,7 +708,7 @@ export default function Memories({
             </span>
           )}
           {technical && storageUsage != null && (
-            <span className="rounded-full bg-surface2 px-3 py-1.5 text-[10.5px] font-bold text-ink2">
+            <span className="rounded-full bg-surface2 px-3 py-1.5 text-xxs font-bold text-ink2">
               {formatBytes(storageUsage)}
             </span>
           )}
@@ -709,7 +728,7 @@ export default function Memories({
               type="button"
               onClick={() => { setTypesOpen(!typesOpen); setTagsOpen(false); setDatesOpen(false); }}
               aria-expanded={typesOpen}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface2 px-3 text-[11px] font-bold text-ink2"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface2 px-3 text-xs font-bold text-ink2"
             >
               {typeLabelFor(typeFilter)} <span className="rounded-full bg-canvas px-1.5">{typeCounts[typeFilter]}</span>
             </button>
@@ -725,7 +744,7 @@ export default function Memories({
                       resetPaging();
                       setTypesOpen(false);
                     }}
-                    className="flex min-h-11 w-full items-center justify-between rounded-lg px-2.5 text-[12px] font-semibold text-ink2 hover:bg-surface2"
+                    className="flex min-h-11 w-full items-center justify-between rounded-lg px-2.5 text-sm font-semibold text-ink2 hover:bg-surface2"
                   >
                     {typeLabelFor(value)} <span className="text-ink3">{typeCounts[value]}</span>
                   </button>
@@ -738,7 +757,7 @@ export default function Memories({
               type="button"
               onClick={() => { setDatesOpen(!datesOpen); setTagsOpen(false); setTypesOpen(false); }}
               aria-expanded={datesOpen}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface2 px-3 text-[11px] font-bold text-ink2"
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-surface2 px-3 text-xs font-bold text-ink2"
             >
               {t(language, dateOptions.find((option) => option.value === dateFilter)!.key)}
             </button>
@@ -754,7 +773,7 @@ export default function Memories({
                       resetPaging();
                       setDatesOpen(false);
                     }}
-                    className="flex min-h-11 w-full items-center rounded-lg px-2.5 text-[12px] font-semibold text-ink2 hover:bg-surface2"
+                    className="flex min-h-11 w-full items-center rounded-lg px-2.5 text-sm font-semibold text-ink2 hover:bg-surface2"
                   >
                     {t(language, option.key)}
                   </button>
@@ -769,7 +788,7 @@ export default function Memories({
               type="button"
               onClick={() => { setTagsOpen(!tagsOpen); setDatesOpen(false); setTypesOpen(false); }}
               aria-expanded={tagsOpen}
-              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-[11px] font-bold ${
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 text-xs font-bold ${
                 selectedTags.length > 0 ? 'bg-teal-soft text-teal' : 'bg-surface2 text-ink2'
               }`}
             >
@@ -794,7 +813,7 @@ export default function Memories({
                     <button
                       type="button"
                       onClick={() => setTagsOpen(false)}
-                      className="min-h-11 rounded-full bg-teal px-4 text-[11px] font-bold text-white"
+                      className="min-h-11 rounded-full bg-teal px-4 text-xs font-bold text-white"
                     >
                       {t(language, 'done')}
                     </button>
@@ -811,7 +830,7 @@ export default function Memories({
               if (view === 'overview' && next) setView('all');
             }}
             aria-pressed={groupByTag}
-            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-[11px] font-bold md:hidden ${groupByTag ? 'border-teal bg-teal text-white' : 'border-line bg-canvas text-ink2'}`}
+            className={`inline-flex min-h-11 items-center gap-1.5 rounded-full border px-3 text-xs font-bold md:hidden ${groupByTag ? 'border-teal bg-teal text-white' : 'border-line bg-canvas text-ink2'}`}
           >
             <Tag size={13} /> {t(language, 'groupByTag')}
           </button>
@@ -819,7 +838,7 @@ export default function Memories({
             <button
               type="button"
               onClick={() => onSuggestionsOpenChange(true)}
-              className="inline-flex min-h-11 items-center gap-1 rounded-full bg-accent-soft px-3 text-[11px] font-bold text-accent"
+              className="inline-flex min-h-11 items-center gap-1 rounded-full bg-accent-soft px-3 text-xs font-bold text-accent"
             >
               <Sparkles size={13} /> {t(language, 'suggestedTagsPill', { n: tagGroups.length })}
             </button>
@@ -837,7 +856,7 @@ export default function Memories({
         </div>
 
         {filtersActive && view !== 'overview' && (
-          <div className="flex flex-wrap items-center gap-1.5 text-[11px] text-ink2">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-ink2">
             <span className="font-bold">{t(language, 'activeFilters')}:</span>
             {typeFilter !== 'all' && (
               <button
@@ -884,7 +903,7 @@ export default function Memories({
         )}
 
         {importProgress && (
-          <div className="flex items-center justify-between rounded-xl border border-line bg-surface2 px-3 py-2 text-[11.5px]">
+          <div className="flex items-center justify-between rounded-xl border border-line bg-surface2 px-3 py-2 text-xs">
             <span className={importProgress.failed > 0 && !importProgress.active ? 'font-semibold text-danger' : 'font-semibold text-ink2'}>
               {importProgress.active
                 ? t(language, 'importingPhotos', { done: importProgress.done, total: importProgress.total })
@@ -899,20 +918,20 @@ export default function Memories({
         )}
 
         {busy && !importProgress?.active && (
-          <div className="flex items-center gap-2 rounded-xl border border-teal/30 bg-teal-soft px-3 py-2 text-[11.5px] font-semibold text-teal">
+          <div className="flex items-center gap-2 rounded-xl border border-teal/30 bg-teal-soft px-3 py-2 text-xs font-semibold text-teal">
             <span className="h-2 w-2 animate-pulse-dot rounded-full bg-teal" />
             {t(language, 'extractingCapture')}
           </div>
         )}
 
         {aiAvailable && online && !cloudExtractConsent && !cloudBannerDismissed && onRequestCloudExtract && (
-          <div className="flex items-center gap-2 rounded-xl bg-gold-soft px-3 py-1.5 text-[11px] text-ink2">
+          <div className="flex items-center gap-2 rounded-xl bg-gold-soft px-3 py-1.5 text-xs text-ink2">
             <Cloud size={13} className="shrink-0 text-gold" />
             <span className="min-w-0 flex-1 leading-snug">{t(language, 'cloudExtractPromptBanner')}</span>
             <button
               type="button"
               onClick={onRequestCloudExtract}
-              className="min-h-11 rounded-full px-3 text-[11px] font-bold text-gold hover:bg-canvas"
+              className="min-h-11 rounded-full px-3 text-xs font-bold text-gold hover:bg-canvas"
             >
               {t(language, 'cloudExtractEnableCta')}
             </button>
@@ -928,84 +947,48 @@ export default function Memories({
         )}
 
         {voiceDraft && (
-          <div className="animate-sheet rounded-2xl border border-line bg-canvas p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[12px] font-bold">{t(language, 'newVoiceMemo')}</span>
-              <button type="button" onClick={clearDraft} aria-label={t(language, 'cancel')} className="grid min-h-11 min-w-11 place-items-center rounded-full text-ink3 hover:bg-surface2 hover:text-ink">
-                <X size={16} />
-              </button>
-            </div>
-            {voiceDraft.error ? (
-              <p className="mt-2 rounded-xl bg-accent-soft px-3 py-2 text-[11.5px] leading-snug text-accent">{voiceDraft.error}</p>
-            ) : (
-              <>
-                <p className="mt-1.5 text-[11px] text-ink2">{t(language, 'voiceRecordHint')}</p>
-                {voiceDraft.url && <audio controls src={voiceDraft.url} className="mt-2 w-full" />}
-                <textarea
-                  value={voiceText}
-                  onChange={(event) => setVoiceText(event.target.value)}
-                  placeholder={t(language, 'voiceMemoPlaceholder')}
-                  className="mt-2 min-h-16 w-full rounded-xl border border-line bg-surface2 p-2 text-base outline-none"
-                />
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={async () => {
-                    try {
-                      await onCapture({ type: 'voice', audioBlob: voiceDraft.blob, audioMimeType: voiceDraft.mimeType, text: voiceText.trim() });
-                      clearDraft();
-                    } catch (err) { console.warn('[memories] voice capture failed', err); }
-                  }}
-                  className="mt-2 w-full rounded-full bg-accent py-2.5 text-[13px] font-bold text-white disabled:opacity-40"
-                >
-                  {t(language, 'save')}
-                </button>
-              </>
-            )}
-          </div>
+          <VoiceDraftCard
+            language={language}
+            draft={voiceDraft}
+            text={voiceText}
+            busy={busy}
+            onTextChange={setVoiceText}
+            onSave={async () => {
+              try {
+                await onCapture({
+                  type: 'voice',
+                  audioBlob: voiceDraft.blob,
+                  audioMimeType: voiceDraft.mimeType,
+                  text: voiceText.trim(),
+                });
+                clearDraft();
+              } catch (error) {
+                console.warn('[memories] voice capture failed', error);
+              }
+            }}
+            onCancel={clearDraft}
+          />
         )}
 
         {noteOpen && (
-          <div className="animate-sheet rounded-2xl border border-line bg-canvas p-3">
-            <div className="flex items-center justify-between">
-              <span className="text-[12px] font-bold">{t(language, 'newNote')}</span>
-              <button type="button" onClick={() => setNoteOpen(false)} aria-label={t(language, 'cancel')} className="grid min-h-11 min-w-11 place-items-center rounded-full text-ink3 hover:bg-surface2 hover:text-ink">
-                <X size={16} />
-              </button>
-            </div>
-            <textarea
-              value={noteText}
-              onChange={(event) => setNoteText(event.target.value)}
-              placeholder={t(language, 'notePlaceholder')}
-              className="mt-2 min-h-20 w-full rounded-xl border border-line bg-surface2 p-2 text-base outline-none"
-            />
-            <button
-              type="button"
-              disabled={busy || !noteText.trim()}
-              onClick={async () => {
-                try {
-                  await onCapture({ type: 'note', text: noteText.trim() });
-                  setNoteText('');
-                  setNoteOpen(false);
-                } catch (err) { console.warn('[memories] note capture failed', err); }
-              }}
-              className="mt-2 w-full rounded-full bg-accent py-2.5 text-[13px] font-bold text-white disabled:opacity-40"
-            >
-              {t(language, 'save')}
-            </button>
-          </div>
+          <NoteComposer
+            language={language}
+            busy={busy}
+            onCapture={onCapture}
+            onClose={() => setNoteOpen(false)}
+          />
         )}
 
         {visibleCaptures.length === 0 && (
           <div className="rounded-2xl border border-dashed border-line2 bg-canvas/60 px-5 py-8 text-center">
-            <p className="font-serif text-[17px] font-bold">{t(language, 'emptyMemoryTitle')}</p>
-            <p className="mx-auto mt-1 max-w-xs text-[11.5px] leading-snug text-ink2">{t(language, 'emptyMemoryBody')}</p>
+            <p className="font-serif text-xl font-bold">{t(language, 'emptyMemoryTitle')}</p>
+            <p className="mx-auto mt-1 max-w-xs text-xs leading-snug text-ink2">{t(language, 'emptyMemoryBody')}</p>
             <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
               <button
                 type="button"
                 onClick={() => photoInputRef.current?.click()}
                 disabled={busy || Boolean(importProgress?.active)}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-accent-soft px-4 text-[12px] font-bold text-accent disabled:opacity-50"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-accent-soft px-4 text-sm font-bold text-accent disabled:opacity-50"
               >
                 <Image size={14} /> {t(language, 'photo')}
               </button>
@@ -1013,14 +996,14 @@ export default function Memories({
                 type="button"
                 onClick={toggleRecording}
                 disabled={(busy || Boolean(importProgress?.active)) && !recording}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-teal-soft px-4 text-[12px] font-bold text-teal disabled:opacity-50"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-teal-soft px-4 text-sm font-bold text-teal disabled:opacity-50"
               >
                 <Mic size={14} /> {t(language, 'record')}
               </button>
               <button
                 type="button"
                 onClick={() => { if (!noteOpen) clearDraft(); setNoteOpen(true); }}
-                className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-gold-soft px-4 text-[12px] font-bold text-gold"
+                className="inline-flex min-h-11 items-center gap-1.5 rounded-full bg-gold-soft px-4 text-sm font-bold text-gold"
               >
                 <NotepadText size={14} /> {t(language, 'note')}
               </button>
@@ -1032,13 +1015,13 @@ export default function Memories({
           <>
             <section className="space-y-2.5">
               <div className="flex items-center justify-between gap-2">
-                <h2 className="font-serif text-[17px] font-bold">{t(language, 'collections')}</h2>
+                <h2 className="font-serif text-xl font-bold">{t(language, 'collections')}</h2>
                 {collections.length > 8 && (
                   <button
                     type="button"
                     onClick={() => setShowAllCollections(!showAllCollections)}
                     aria-expanded={showAllCollections}
-                    className="min-h-11 rounded-full px-3 text-[11px] font-bold text-accent"
+                    className="min-h-11 rounded-full px-3 text-xs font-bold text-accent"
                   >
                     {showAllCollections ? t(language, 'showFewer') : t(language, 'showAllCollections', { n: collections.length })}
                   </button>
@@ -1060,8 +1043,8 @@ export default function Memories({
                       </span>
                     )}
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-bold">#{collection.tag}</span>
-                      <span className="block text-[11px] text-ink3">{collection.count} {t(language, 'groupEntries')}</span>
+                      <span className="block truncate text-md font-bold">#{collection.tag}</span>
+                      <span className="block text-xs text-ink3">{collection.count} {t(language, 'groupEntries')}</span>
                     </span>
                   </button>
                 ))}
@@ -1075,8 +1058,8 @@ export default function Memories({
                       <Tag size={20} />
                     </span>
                     <span className="min-w-0 flex-1">
-                      <span className="block truncate text-[13px] font-bold">{t(language, 'untagged')}</span>
-                      <span className="block text-[11px] text-ink3">{untaggedCount} {t(language, 'untaggedHint')}</span>
+                      <span className="block truncate text-md font-bold">{t(language, 'untagged')}</span>
+                      <span className="block text-xs text-ink3">{untaggedCount} {t(language, 'untaggedHint')}</span>
                     </span>
                   </button>
                 )}
@@ -1085,11 +1068,11 @@ export default function Memories({
 
             <section className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <h2 className="font-serif text-[17px] font-bold">{t(language, 'recent')}</h2>
+                <h2 className="font-serif text-xl font-bold">{t(language, 'recent')}</h2>
                 <button
                   type="button"
                   onClick={() => { setView('all'); resetPaging(); }}
-                  className="min-h-11 rounded-full px-3 text-[11px] font-bold text-accent"
+                  className="min-h-11 rounded-full px-3 text-xs font-bold text-accent"
                 >
                   {t(language, 'seeAll')} →
                 </button>
@@ -1105,8 +1088,21 @@ export default function Memories({
           </>
         )}
 
-        {view !== 'overview' && groupByTag && tagSections.map(({ tag, items }) =>
-          renderSection(tag === UNTAGGED ? t(language, 'untagged') : `#${tag}`, items),
+        {view !== 'overview' && groupByTag && (
+          <>
+            {tagSections.slice(0, (groupPage + 1) * 5).map(({ tag, items }) =>
+              renderSection(tag === UNTAGGED ? t(language, 'untagged') : `#${tag}`, items),
+            )}
+            {(groupPage + 1) * 5 < tagSections.length && (
+              <button
+                type="button"
+                onClick={() => setGroupPage((value) => value + 1)}
+                className="mx-auto flex min-h-11 items-center rounded-full border border-line bg-canvas px-5 text-sm font-bold text-ink2"
+              >
+                {t(language, 'showMore')} ({tagSections.length - (groupPage + 1) * 5})
+              </button>
+            )}
+          </>
         )}
 
         {view !== 'overview' && !groupByTag && gridItems.length > 0 && (
@@ -1115,7 +1111,7 @@ export default function Memories({
               <button
                 type="button"
                 onClick={() => { setView('overview'); setActiveTags([]); }}
-                className="min-h-11 rounded-full px-3 text-[11px] font-bold text-accent"
+                className="min-h-11 rounded-full px-3 text-xs font-bold text-accent"
               >
                 ← {t(language, 'backToOverview')}
               </button>
@@ -1125,7 +1121,7 @@ export default function Memories({
               <button
                 type="button"
                 onClick={() => setPage((value) => value + 1)}
-                className="mx-auto flex min-h-11 items-center rounded-full border border-line bg-canvas px-5 text-[12px] font-bold text-ink2"
+                className="mx-auto flex min-h-11 items-center rounded-full border border-line bg-canvas px-5 text-sm font-bold text-ink2"
               >
                 {t(language, 'showMore')} ({gridItems.length - pagedItems.length})
               </button>
@@ -1135,12 +1131,12 @@ export default function Memories({
 
         {view !== 'overview' && (groupByTag ? tagSections.length === 0 : gridItems.length === 0) && visibleCaptures.length > 0 && (
           <div className="rounded-2xl border border-dashed border-line2 bg-canvas/60 px-5 py-6 text-center">
-            <p className="text-[13px] font-bold">{t(language, 'emptyFilterTitle')}</p>
-            <p className="mt-1 text-[11.5px] text-ink2">{t(language, 'emptyFilterBody')}</p>
+            <p className="text-md font-bold">{t(language, 'emptyFilterTitle')}</p>
+            <p className="mt-1 text-xs text-ink2">{t(language, 'emptyFilterBody')}</p>
             <button
               type="button"
               onClick={clearAllFilters}
-              className="mt-3 inline-flex min-h-11 items-center rounded-full bg-accent-soft px-4 text-[11.5px] font-bold text-accent"
+              className="mt-3 inline-flex min-h-11 items-center rounded-full bg-accent-soft px-4 text-xs font-bold text-accent"
             >
               {t(language, 'clearFilters')}
             </button>
@@ -1161,137 +1157,54 @@ export default function Memories({
         />
       )}
       {suggestionsOpen && tagGroups.length > 0 && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-ink/50 p-0 sm:items-center sm:p-4" onClick={() => onSuggestionsOpenChange(false)}>
-          <div ref={suggestionsRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t(language, 'groupsTitle')} className="animate-sheet flex max-h-[82dvh] w-full max-w-lg flex-col rounded-t-3xl border border-line bg-canvas p-4 shadow-xl outline-none sm:rounded-2xl" onClick={(e) => e.stopPropagation()}>
-            <div className="flex items-center justify-between pb-2">
-              <h2 className="flex items-center gap-1.5 text-[14px] font-bold">
-                <Sparkles size={14} className="text-accent" /> {t(language, 'groupsTitle')}
-              </h2>
-              <button type="button" onClick={() => onSuggestionsOpenChange(false)} aria-label={t(language, 'cancel')} className="grid min-h-11 min-w-11 place-items-center rounded-full text-ink3 hover:text-ink">
-                <X size={16} />
-              </button>
-            </div>
-            <div className="space-y-2.5 overflow-y-auto pr-0.5">
-              {tagGroups.map((group) => {
-                const members = group.captureIds.map((id) => visibleCaptures.find((c) => c.id === id)).filter(Boolean) as CaptureRecord[];
-                if (members.length < 2) return null;
-                const selectedIds = groupSelections[group.id] ?? members.map((m) => m.id);
-                const isRenaming = renamingId === group.id;
-                const commitSuggestedRename = () => {
-                  const next = renameValue.trim().replace(/^#+/, '');
-                  setRenamingId(null);
-                  if (next && next !== group.label) onRenameTagGroup?.(group, next);
-                };
-                return (
-                  <div key={group.id} className="rounded-xl border border-line bg-surface2 p-3">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="flex items-center gap-1.5">
-                        <Sparkles size={13} className="text-accent" />
-                        {isRenaming ? (
-                          <input
-                            value={renameValue}
-                            onChange={(e) => setRenameValue(e.target.value)}
-                            onKeyDown={(e) => { if (e.key === 'Enter') commitSuggestedRename(); }}
-                            onBlur={commitSuggestedRename}
-                            aria-label={t(language, 'renameGroup')}
-                            className="min-h-11 w-36 rounded-lg border border-accent bg-canvas px-2 py-0.5 text-base font-bold outline-none"
-                          />
-                        ) : (
-                          <span className="rounded-full border border-dashed border-accent bg-accent-soft px-2.5 py-0.5 text-[11px] font-bold text-accent">
-                            #{group.label}
-                          </span>
-                        )}
-                      </div>
-                      {technical && (
-                        <span className="text-[11px] font-semibold text-ink3">{t(language, 'match')} {group.meanSimilarity.toFixed(2)}</span>
-                      )}
-                    </div>
-                    <div className="mt-2.5 space-y-1.5">
-                      {members.map((member) => {
-                        const checked = selectedIds.includes(member.id);
-                        return (
-                          <label key={member.id} className="flex cursor-pointer items-center gap-2 rounded-lg border border-line bg-canvas px-2.5 py-1.5 text-[11.5px]">
-                            <input
-                              type="checkbox"
-                              checked={checked}
-                              onChange={() => {
-                                const next = checked ? selectedIds.filter((id) => id !== member.id) : [...selectedIds, member.id];
-                                setGroupSelections((prev) => ({ ...prev, [group.id]: next }));
-                              }}
-                              className="accent-teal"
-                            />
-                            {member.originalRef && member.type === 'photo' ? (
-                              <img src={member.originalRef} alt="" loading="lazy" decoding="async" className="h-7 w-7 shrink-0 rounded object-cover" />
-                            ) : null}
-                            <span className="min-w-0 flex-1 truncate font-medium text-ink">{member.summary}</span>
-                          </label>
-                        );
-                      })}
-                    </div>
-                    <div className="mt-2.5 flex items-center gap-1.5">
-                      {onAcceptTagGroup && (
-                        <button
-                          type="button"
-                          disabled={selectedIds.length === 0}
-                          onClick={() => { void onAcceptTagGroup(group, selectedIds); setRenamingId(null); }}
-                          className="inline-flex min-h-11 flex-1 items-center justify-center gap-1 rounded-full bg-teal py-1.5 text-[11px] font-bold text-white disabled:opacity-40"
-                        >
-                          <Check size={13} /> {t(language, 'acceptGroup')}
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          if (isRenaming) setRenamingId(null);
-                          else { setRenamingId(group.id); setRenameValue(group.label); }
-                        }}
-                        className="inline-flex min-h-11 items-center justify-center gap-1 rounded-full border border-line bg-canvas px-3 py-1.5 text-[11px] font-bold text-ink2"
-                      >
-                        <Pencil size={12} /> {t(language, 'renameGroup')}
-                      </button>
-                      {onDismissTagGroup && (
-                        <button
-                          type="button"
-                          onClick={() => { setRenamingId(null); void onDismissTagGroup(group); }}
-                          className="inline-flex min-h-11 items-center justify-center gap-1 rounded-full border border-line bg-canvas px-3 py-1.5 text-[11px] font-bold text-ink3 hover:text-ink"
-                        >
-                          {t(language, 'dismissGroup')}
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
-          </div>
-        </div>
+        <TagGroupReview
+          language={language}
+          groups={tagGroups}
+          captures={visibleCaptures}
+          selections={groupSelections}
+          onSelectionsChange={setGroupSelections}
+          renamingId={renamingId}
+          renameValue={renameValue}
+          onRenamingChange={(id, value) => {
+            setRenamingId(id);
+            if (value !== undefined) setRenameValue(value);
+          }}
+          technical={technical}
+          onAccept={(group, selectedIds) => {
+            void onAcceptTagGroup?.(group, selectedIds);
+          }}
+          onDismiss={(group) => {
+            void onDismissTagGroup?.(group);
+          }}
+          onRename={(group, label) => {
+            void onRenameTagGroup?.(group, label);
+          }}
+          onClose={() => onSuggestionsOpenChange(false)}
+        />
       )}
 
-      {confirmTrash && onManualTrash && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-ink/50 p-4" onClick={() => setConfirmTrash(null)}>
-          <div ref={trashConfirmRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={t(language, 'deleteConfirmTitle')} className="animate-sheet w-full max-w-sm rounded-2xl border border-line bg-canvas p-4 shadow-xl outline-none" onClick={(e) => e.stopPropagation()}>
-            <h2 className="text-[14px] font-bold text-ink">{t(language, 'deleteConfirmTitle')}</h2>
-            <p className="mt-1 truncate text-[12px] font-semibold text-ink2">{confirmTrash.summary}</p>
-            <p className={`mt-2 rounded-xl p-2.5 text-[11.5px] leading-snug ${confirmTrash.protectedReason ? 'bg-danger-soft text-danger font-semibold' : 'bg-surface2 text-ink2'}`}>
-              {confirmTrash.protectedReason
-                ? t(language, 'deleteConfirmProtected', { reason: confirmTrash.protectedReason, days: trashDays })
-                : t(language, 'deleteConfirmBody', { days: trashDays })}
-            </p>
-            <div className="mt-3 flex gap-2">
-              <button type="button" onClick={() => setConfirmTrash(null)} className="min-h-11 flex-1 rounded-full border border-line bg-canvas py-1.5 text-[11.5px] font-bold text-ink2">
-                {t(language, 'cancel')}
-              </button>
-              <button
-                type="button"
-                onClick={() => { const target = confirmTrash; setConfirmTrash(null); void onManualTrash(target); }}
-                className="min-h-11 flex-1 rounded-full bg-danger py-1.5 text-[11.5px] font-bold text-white"
-              >
-                {t(language, 'confirmMoveToTrash')}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ConfirmDialog
+        open={Boolean(confirmTrash) && Boolean(onManualTrash)}
+        language={language}
+        title={t(language, 'deleteConfirmTitle')}
+        body={`${confirmTrash?.summary ?? ''} — ${
+          confirmTrash?.protectedReason
+            ? t(language, 'deleteConfirmProtected', {
+                reason: confirmTrash.protectedReason,
+                days: trashDays,
+              })
+            : t(language, 'deleteConfirmBody', { days: trashDays })
+        }`}
+        confirmLabel={t(language, 'confirmMoveToTrash')}
+        cancelLabel={t(language, 'cancel')}
+        danger
+        onCancel={() => setConfirmTrash(null)}
+        onConfirm={() => {
+          const target = confirmTrash;
+          setConfirmTrash(null);
+          if (target && onManualTrash) void onManualTrash(target);
+        }}
+      />
     </div>
   );
 }
