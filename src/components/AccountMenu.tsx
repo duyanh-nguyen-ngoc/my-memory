@@ -83,8 +83,10 @@ export default function AccountMenu({
 
       {open && (
         <div
-          className={`absolute z-50 w-64 rounded-2xl border border-line bg-canvas p-3 shadow-xl ${
-            variant === 'pill' ? 'right-0 top-12' : 'bottom-full left-0 mb-2'
+          className={`absolute z-50 rounded-2xl border border-line bg-canvas p-3 shadow-xl ${
+            variant === 'pill'
+              ? 'right-0 top-12 w-64 max-w-[calc(100vw-2rem)]'
+              : 'bottom-full left-0 mb-2 w-full'
           }`}
         >
           <p className="truncate text-xs font-bold text-ink">{display}</p>

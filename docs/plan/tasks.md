@@ -2421,3 +2421,71 @@ correction there would need an explicit dated amendment.
       `docs/rfc/`, `docs/adr/` and `docs/prototypes/` are deliberately
       untouched. All 10 README links resolve, typecheck and build pass (same
       JS hash `index-dvjUQZjq.js` — docs only). No deploy/commit in this pass.
+
+## Cloud primary model → Gemini 4 Hydrogen (2026-11-30)
+
+Owner asked to change the cloud model to `gemini-4-hydrogen`. Verified against
+the Firebase AI Logic model list on 2026-11-30: General-use, stable, released
+2026-11-12, no billing requirement on the Gemini Developer API. Fallback
+`gemini-3.5-flash-lite` stays unchanged (no Hydrogen lite variant exists), and
+the on-device / embedder pins are untouched.
+
+- [x] M1 Change the primary cloud model in `src/lib/config.ts`, `.env`,
+      `.env.example` and `remoteconfig.template.json` so dev, prod build and
+      Remote Config defaults agree.
+- [x] M2 Update active docs (README, WEB_SETUP, VERIFICATION note) and the
+      source comment/test fixture to name `gemini-4-hydrogen`; keep frozen
+      CSD/ADR as historical design and record the change here as a dated note.
+- [x] M3 Verify typecheck/lint/tests/build; mark tasks done. Remote Config
+      published in the Firebase console must also be updated externally —
+      a console value overrides the build default at runtime.
+
+      Note (2026-11-30): typecheck, lint, 57/57 tests and build pass
+      (`index-BCsCs7Sb.js`); the bundle contains `gemini-4-hydrogen` and no
+      `gemini-3.8-flash`. Old model IDs remain only in frozen CSD/ADR and in
+      historical verification notes (dated 2026-11-17/23), kept as evidence.
+      Remote Config check (2026-11-30): `firebase remoteconfig:get` returned
+      an empty template (`{}`), so no published `cloud_model` overrides the
+      build default. If the console later publishes an old value, it must be
+      updated there. Live IN_CLOUD behaviour UNVERIFIED in this VM.
+
+- [x] M4 Deploy the rebuilt `dist/` (`index-BCsCs7Sb.js`) to Firebase Hosting
+      and verify the live assets. Source stays uncommitted until the owner
+      confirms the deployed build (deploy-then-commit workflow).
+
+      Note (2026-11-30): Hosting release completed (15 files from `dist/`).
+      A cache-busted live HTML request serves `index-BCsCs7Sb.js` and
+      `index-BsBnoJ2_.css`; the hashed JS and `/sw.js` return HTTP 200 and the
+      live JS contains `gemini-4-hydrogen`. The bare `--only hosting` flag
+      failed with a CLI target assertion, so the deploy used the explicit
+      `--only hosting:my-memory-hybrid-2026` site name. Live IN_CLOUD
+      behaviour is still UNVERIFIED in this VM.
+
+## Account menu horizontal scrollbar (2026-11-30, owner screenshot)
+
+Owner screenshot: opening the account card in the desktop side nav shows a
+horizontal scrollbar at the bottom of the sidebar. Cause: `SideNav` uses
+`overflow-y-auto`, which computes `overflow-x: auto`; the account dropdown is
+`w-64` (256px) while the sidebar content box is `w-56` minus padding (200px),
+so the popover overflows ~44px and creates the scroll track.
+
+- [x] S1 Size the card-variant dropdown to its container (`w-full`) and keep
+      the pill-variant width clamped to the viewport; no other UI changes.
+- [x] S2 Verify typecheck/lint/tests/build and record the visual check as
+      UNVERIFIED here (no browser binary in this VM).
+
+      Note (2026-11-30): `AccountMenu` card variant now uses `w-full` inside
+      the side nav, so the popover can no longer overflow the 224px nav and
+      create the horizontal scroll track; the pill variant keeps `w-64` but is
+      clamped with `max-w-[calc(100vw-2rem)]`. Typecheck, lint, 57/57 tests
+      and build pass (`index-yTOuMnDB.js` / `index-B8q0M7pp.css`). The visual
+      no-scrollbar check remains UNVERIFIED without a browser in this VM.
+
+- [x] S3 Deploy the rebuilt `dist/` (`index-yTOuMnDB.js` /
+      `index-B8q0M7pp.css`) to Firebase Hosting and verify live assets; source
+      stays uncommitted until the owner confirms.
+
+      Note (2026-11-30): Hosting release completed (15 files from `dist/`).
+      A cache-busted live HTML request serves the new JS/CSS hashes; both and
+      `/sw.js` return HTTP 200, and the live JS contains `gemini-4-hydrogen`.
+      This release includes the cloud-model change and the scrollbar fix.

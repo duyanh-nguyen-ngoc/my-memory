@@ -184,7 +184,7 @@ export function shouldUseCloudExtract(
 /**
  * Capture extraction: defaults to ONLY_ON_DEVICE. When the user explicitly
  * grants per-device consent (`allowCloudExtract`) and is online, uses
- * `ONLY_IN_CLOUD` (`gemini-3.8-flash`) directly instead of relying on the
+ * `ONLY_IN_CLOUD` (`gemini-4-hydrogen`) directly instead of relying on the
  * local model; consent and originals stay local to that device only.
  */
 export async function extractCapture(

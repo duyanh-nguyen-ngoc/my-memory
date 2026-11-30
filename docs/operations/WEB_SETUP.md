@@ -53,9 +53,12 @@ reason is surfaced in the HUD detail rather than silently swapped for a fake ans
   delete them in `DetailSheet`/`Trash` (plus **Delete account & local data** in the
   Account menu). Trashed captures purge automatically past `purgeAt` on app boot.
 
-Models are pinned per the CSD: cloud synthesis uses `gemini-3.8-flash` with
-`gemini-3.5-flash-lite` as the documented default fallback. Both names were
-verified against the Firebase AI Logic model list on 2026-11-17.
+Cloud synthesis uses `gemini-4-hydrogen` with `gemini-3.5-flash-lite` as the
+default fallback (dated amendment 2026-11-30; the CSD's `gemini-3.8-flash` pin
+remains historical design). `gemini-4-hydrogen` was verified against the
+Firebase AI Logic model list on 2026-11-30: General-use, stable, no billing
+requirement on the Gemini Developer API. The fallback was verified on
+2026-11-17 and is unchanged.
 
 ## On-device inference (Chrome)
 

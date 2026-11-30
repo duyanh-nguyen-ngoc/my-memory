@@ -128,8 +128,9 @@ to log **IN_CLOUD**.
 
 Notes for filming:
 
-- The primary model (`gemini-3.8-flash`) may take up to ~12 s before the fast
-  fallback (`gemini-3.5-flash-lite`) answers, so a total of ~13 s is expected
+- The primary model (`gemini-4-hydrogen`, changed 2026-11-30) may take up to
+  ~12 s before the fast fallback (`gemini-3.5-flash-lite`) answers, so a total
+  of ~13 s is expected
   behaviour, not a failure. Allow a jump cut when filming.
 - The cloud answer lists each value separately with its citation; it never
   states a computed total. For the total, ask "total my lunch spending" —

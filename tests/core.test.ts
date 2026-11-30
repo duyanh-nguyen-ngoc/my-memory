@@ -1002,7 +1002,7 @@ describe('local self-check and call-mode provenance', () => {
     assert.deepEqual(parsed.entities, ['100K']);
     assert.equal(parsed.expiryDate, null);
 
-    assert.equal(shouldRetryCloudFallback(new Error('404 models/gemini-3.8-flash is not found')), true);
+    assert.equal(shouldRetryCloudFallback(new Error('404 models/gemini-4-hydrogen is not found')), true);
     // A timed-out primary model must hand over to the faster fallback model.
     assert.equal(shouldRetryCloudFallback(new Error('Cloud extraction timed out after 30000 ms')), true);
     assert.equal(shouldRetryCloudFallback(new Error('403 App Check token missing')), false);

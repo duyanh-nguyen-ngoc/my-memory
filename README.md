@@ -74,7 +74,7 @@ The models are pinned by the build specification: **Gemini Nano 4 only** for on-
 | :--- | :--- |
 | Hybrid inference | Firebase AI Logic Hybrid Inference SDK, per-call-site modes |
 | On-device model | Gemini Nano 4 (Chrome Prompt API on Web) |
-| Cloud escalation | `gemini-3.8-flash`, with `gemini-3.5-flash-lite` as the default fallback |
+| Cloud escalation | `gemini-4-hydrogen`, with `gemini-3.5-flash-lite` as the default fallback |
 | Embeddings | EmbeddingGemma 2 (production pin) — this build ships a labelled local lexical fallback |
 | Transcription / OCR | Local audio recording + optional user transcript (on-device ASR / OCR planned, not bundled) |
 | Platforms | Web (Chrome) + IndexedDB |

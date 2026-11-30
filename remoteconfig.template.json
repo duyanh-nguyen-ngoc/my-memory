@@ -2,7 +2,7 @@
   "parameters": {
     "cloud_model": {
       "defaultValue": {
-        "value": "gemini-3.8-flash"
+        "value": "gemini-4-hydrogen"
       },
       "description": "Primary cloud synthesis model ID when cross-capture escalation runs.",
       "valueType": "STRING"

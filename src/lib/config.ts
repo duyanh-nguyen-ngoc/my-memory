@@ -28,7 +28,7 @@ export const settings: AppSettings = {
   duplicateThreshold: num(env.VITE_DUPLICATE_THRESHOLD, 0.97),
   retrievalThreshold: num(env.VITE_RETRIEVAL_THRESHOLD, 0.35),
   trashRetentionDays: num(env.VITE_TRASH_RETENTION_DAYS, 30),
-  cloudModel: env.VITE_CLOUD_MODEL || 'gemini-3.8-flash',
+  cloudModel: env.VITE_CLOUD_MODEL || 'gemini-4-hydrogen',
   groupThresholdPhoto: num(env.VITE_GROUP_THRESHOLD_PHOTO, 0.85),
   groupThresholdVoice: num(env.VITE_GROUP_THRESHOLD_VOICE, 0.85),
   groupThresholdNote: num(env.VITE_GROUP_THRESHOLD_NOTE, 0.85),
