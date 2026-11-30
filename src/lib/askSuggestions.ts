@@ -25,6 +25,7 @@ function topicWords(capture: CaptureRecord, knownTags: string[] = []): string[] 
   return contentWords(raw)
     .filter((word) =>
       !CATEGORY.has(word) &&
+      !TOPIC_EXCLUDE.has(word) &&
       !isTagSecret(word, capture) &&
       !tagSet.has(normalize(word)) &&
       word.length > 2,
@@ -41,6 +42,41 @@ const VI_TITLES: Record<string, string> = {
   expiry: 'hạn dùng', otp: 'mã OTP',
 };
 
+const EN_TITLES: Record<string, string> = {
+  lunch: 'lunch', receipt: 'receipt', restaurant: 'restaurant',
+  cafe: 'cafe', menu: 'menu', medicine: 'medicine', reminder: 'reminder',
+  wifi: 'wifi', parking: 'parking', plate: 'license plate', idea: 'idea',
+  expiry: 'expiry', otp: 'OTP',
+};
+
+/**
+ * Single-token fragments and generic words that must never become a chip
+ * topic. `mat`/`khau` are the two halves of the Vietnamese phrase for
+ * password: the wifi capture stores the phrase `mat khau` as one entity, but
+ * `contentWords` splits it, and the CATEGORY list only holds the whole phrase.
+ * `total` and `voice` are generic words that survived the stopword filter and
+ * produced "What did I save about total?" / "What did I say about voice?".
+ */
+const TOPIC_EXCLUDE = new Set([
+  'mat',
+  'khau',
+  'total',
+  'voice',
+  'take',
+  'buy',
+  'say',
+  'said',
+  'photo',
+  'image',
+  'capture',
+  'text',
+  'content',
+  'item',
+  'thing',
+  'stuff',
+  'untitled',
+]);
+
 function localizedTitle(capture: CaptureRecord, language: Language, knownTags: string[] = []): string {
   if (language !== 'vi') return shortTitle(capture, language, knownTags);
   const tag = (capture.tags || []).find((value) => VI_TITLES[normalize(value)]);
@@ -48,14 +84,21 @@ function localizedTitle(capture: CaptureRecord, language: Language, knownTags: s
 }
 
 function localizedTopic(capture: CaptureRecord, language: Language, knownTags: string[] = []): string {
-  if (language !== 'vi') return topicWords(capture, knownTags)[0] || 'wifi';
-  const tag = (capture.tags || []).find((value) => VI_TITLES[normalize(value)]);
-  return tag ? VI_TITLES[normalize(tag)] : t('vi', 'thisMemory');
+  // English uses the same seeded tag vocabulary as Vietnamese so the topic
+  // is a real noun ("lunch", "medicine") instead of the first surviving
+  // content word ("mat", "total", "voice").
+  const titles = language === 'vi' ? VI_TITLES : EN_TITLES;
+  const tag = (capture.tags || []).find((value) => titles[normalize(value)]);
+  if (tag) return titles[normalize(tag)];
+  if (language === 'vi') return t('vi', 'thisMemory');
+  return topicWords(capture, knownTags)[0] || 'wifi';
 }
 
 function shortTitle(capture: CaptureRecord, language: Language, knownTags: string[] = []): string {
   // Prefer the start of the user's own summary so the question stays meaningful.
-  const lead = capture.summary.trim().split(/[.!?]/)[0].trim().split(/\s+/).slice(0, 4).join(' ');
+  // Cut at an em/en dash too: "Mum's medicine box — expiry 03/2027" would
+  // otherwise become the dangling title "Mum's medicine box —".
+  const lead = capture.summary.trim().split(/[.!?—–]/)[0].trim().split(/\s+/).filter((word) => /[\p{L}\p{N}]/u.test(word)).slice(0, 4).join(' ');
   if (lead) return lead.slice(0, 40);
   const words = topicWords(capture, knownTags);
   if (words.length) return words.slice(0, 2).join(' ');

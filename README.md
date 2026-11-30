@@ -7,7 +7,7 @@ deletes memories only through human approval or explicit user-triggered trash/de
 ## About
 
 My Memory (also called *Pocket Knowledge*) is a privacy-first personal knowledge app for the
-**Android (primary) + Web/Chrome (companion)** track.
+**Web/Chrome** track.
 
 It solves a familiar failure: you capture a receipt, a licence plate, or a medicine box, and then
 cannot find it again. Phone galleries search by name and date; note apps demand folders and tags at
@@ -31,7 +31,7 @@ The design is built on four principles:
 - **Capture anything, organise nothing** — a photo, voice memo, or note, with no filename, folder,
   or tag requested at capture time.
 - **Ask in plain words** — e.g. "when does mum's medicine expire?" returns the expiry with the
-  original photo, date, and match score attached.
+  original capture as evidence.
 - **Cited answers** — every factual claim links to the source capture; uncited claims are suppressed
   rather than softened.
 - **Hybrid inference** — extraction of originals runs with `ONLY_ON_DEVICE` so a photo or transcript
@@ -72,11 +72,11 @@ The models are pinned by the build specification: **Gemini Nano 4 only** for on-
 | Layer | Choice |
 | :--- | :--- |
 | Hybrid inference | Firebase AI Logic Hybrid Inference SDK, `PREFER_ON_DEVICE` |
-| On-device model | Gemini Nano 4 (Chrome Prompt API on Web / on-device runtime on Android) |
+| On-device model | Gemini Nano 4 (Chrome Prompt API on Web) |
 | Cloud escalation | `gemini-3.8-flash`, with `gemini-3.5-flash-lite` as the default fallback |
 | Embeddings | EmbeddingGemma 2, on-device |
 | Transcription / OCR | On-device ASR and OCR |
-| Platforms | Android (Kotlin) primary; Web (Chrome) + IndexedDB companion |
+| Platforms | Web (Chrome) + IndexedDB |
 | Firebase services | App Check, Cloud Firestore (offline persistence), Remote Config |
 | Output | Schema-constrained structured JSON |
 | Web scaffold | Vite + React + TypeScript + Tailwind CSS |
@@ -104,7 +104,7 @@ Firebase Console setup remain open — see `docs/plan/tasks.md`.
 | Surface | Status |
 | :--- | :--- |
 | Public repository | `Dylanzsnut/my-memory` |
-| Android (Kotlin) capture and on-device query | Not started |
+| Android (Kotlin) capture and on-device query | Out of scope for this submission (Web/Chrome entry) |
 | Web/Chrome companion (React + IndexedDB) | Implemented |
 | Hybrid inference, citation evidence, human/manual forgetting & Trash | Implemented with labelled local fallbacks |
 | Google sign-in / Demo mode + per-user Firestore rules | Implemented in code (Console provider config external) |
@@ -128,7 +128,7 @@ build targets are in [`docs/rfc/`](docs/rfc/); they do not override as-built doc
 
 ## Roadmap
 
-- [ ] Push the Android capture and on-device query implementation.
+- [ ] Android capture and on-device query (future work, outside this submission).
 - [x] Build the Web/Chrome companion (Prompt API + IndexedDB).
 - [x] Wire hybrid inference, citation evidence, manual/AI deletion approval, and auth modes.
 - [ ] Publish an updated hosted build and an English demo video (under 3 minutes).

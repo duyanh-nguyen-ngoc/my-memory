@@ -2266,3 +2266,51 @@ button has no stacking context above the large clickable card body.
       environment). Deploy & commit (2026-11-28, owner approved): Hosting
       release completed and live assets verified; committed afterwards with
       no `.env`, credentials or debug tokens staged.
+
+## Navigation: Memories vs Overview (2026-11-28)
+
+Owner: clicking the "Memories" nav item must open the All memories list;
+clicking the "My Memory" brand/title must open Overview. Currently `Memories`
+owns a `view` state that defaults to `overview`, so the nav item always lands
+on Overview.
+
+- [x] N1 Add a `viewOverride` signal from `App` into `Memories` (view + nonce)
+      and have `Memories` apply it without touching filter-driven transitions.
+- [x] N2 Make the "My Memory" brand in `SideNav` and the mobile header open
+      Overview; make the Memories item in both `SideNav` and `BottomNav`
+      open All memories.
+- [x] N3 Verify typecheck/lint/tests/build; live click check UNVERIFIED
+      (no browser in this environment).
+
+      Note (2026-11-28): `App` owns a `viewOverride` ({ view, nonce }) that
+      `Memories` applies after its filter-driven effect on the same render;
+      nav item Memories (SideNav and BottomNav) clears filters and requests
+      `all`, while the brand in SideNav/mobile header requests `overview`.
+      Verified typecheck, lint, 51/51 tests and production build. Live click
+      check at 375px/1440px UNVERIFIED (no browser in this environment).
+      Not deployed or committed in this pass.
+
+## P1 visible defects + P0 cloud verifier (2026-11-30, single commit)
+
+Single commit for all fixes (owner instruction 2026-11-30 01:24 VN). P1 first, then P0, one commit to main.
+
+- [x] P1.1 English suggested chips: tag-based EN topics (mirror VI_TITLES), fragment/generic denylist in `topicWords` (`mat`, `khau`, `total`, `voice`, …), `shortTitle` drops the em-dash clause so no chip ends in "—". Saved loop uses `localizedTopic` instead of raw `topicWords[0]`.
+- [x] P1.2 Forget queue shows the same "{n} copies" pill as Memories for duplicate proposals (`duplicateCount` map passed from App).
+- [x] P1.3 Self-check back to 5/5 over the demo seed: fixed by P1.1 (the failing question was "What did I say about voice?"); add a seed-based self-check test asserting grounded === total.
+- [x] P1.4 Cloud-consent dialog wording: Cancel keeps the answer on-device, nothing is sent (EN + VI).
+- [x] P1.5 README: Web/Chrome only — About, Platforms row, Features photo/match-score line, Roadmap Android item, status-table Android row.
+- [x] P0 Cloud verifier: `parseClaims` verifies a multi-cited sentence against the UNION of its cited captures (still fail-closed: a number in no cited capture fails). This is the 28/11 "Not found after 13.5s" mechanism: the cloud model answered correctly with both receipts cited, but the old verifier demanded every number in every cited capture. Cloud answer prompt hardened: quote numbers exactly, never compute sums/totals — list each value separately with its citation.
+- [x] P0 docs: hybrid verification steps for the filming machine in `docs/as-built/VERIFICATION.md` (ON_DEVICE on Chrome 139+ with Nano; IN_CLOUD via the pinned long-synthesis question; primary may take up to ~12s before the fast fallback answers; console prerequisites AI Logic Get started + reCAPTCHA key + enforcement still unchecked in tasks.md).
+- [x] Verify typecheck/lint/tests/build. Browser/Playwright unavailable in this environment; live HUD check remains UNVERIFIED.
+
+## Deploy: P1 defects + P0 cloud verifier (2026-11-30)
+
+- [x] Deploy the current `dist/` build (`index-CCAFnikM.js`) to Firebase
+      Hosting for `my-memory-hybrid-2026` and verify the live URL serves the
+      new assets. Source stays uncommitted per the owner's deploy-then-commit
+      workflow (commit only after owner confirms the deployed build).
+
+      Note (2026-11-30): Hosting release completed (15 files from `dist/`).
+      A cache-busted live HTML request serves `index-CCAFnikM.js` and
+      `index-BsBnoJ2_.css`; the hashed JS, CSS and `/sw.js` return HTTP 200.
+      Live HUD / Nano behaviour remains UNVERIFIED in this environment.

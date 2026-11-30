@@ -13,6 +13,7 @@ import FilterRail from './FilterRail';
 interface Props {
   active: Tab;
   onChange: (tab: Tab) => void;
+  onBrandClick?: () => void;
   language: Language;
   reviewCount: number;
   memoriesCount: number;
@@ -45,6 +46,7 @@ interface Props {
 export default function SideNav({
   active,
   onChange,
+  onBrandClick,
   language,
   reviewCount,
   memoriesCount,
@@ -81,15 +83,17 @@ export default function SideNav({
       aria-label={t(language, 'ariaMainNav')}
       className="sticky top-0 hidden h-dvh w-56 shrink-0 flex-col gap-1 overflow-y-auto border-r border-line bg-canvas px-3 py-5 md:flex"
     >
-      <div className="mb-6 flex items-center gap-2 px-2">
+      <button
+        type="button"
+        onClick={onBrandClick}
+        aria-label={t(language, 'appName')}
+        className="mb-6 flex min-h-11 items-center gap-2 rounded-xl px-2 text-left hover:bg-surface2"
+      >
         <span className="grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-accent text-white">
           <Fingerprint size={18} />
         </span>
-        <span>
-          <span className="block text-md font-black tracking-tight">{t(language, 'appName')}</span>
-
-        </span>
-      </div>
+        <span className="block text-md font-black tracking-tight">{t(language, 'appName')}</span>
+      </button>
 
       {NAV_ITEMS.map(({ id, icon: Icon, key }) => {
         const isActive = active === id;

@@ -68,3 +68,71 @@ the file. Parity result: partial — requirements, topology and decisions were
 extracted; the 20-item test set in the CSD remains in the historical RFC and has
 not been converted into executable tests. This is recorded as UNVERIFIED, not
 as a pass.
+
+## Hybrid verification on the filming machine (2026-11-30)
+
+Status: UNVERIFIED — no Gemini Nano and no live Firebase AI Logic in the
+cloud VM, so the live run must happen on the filming machine. The code fix
+below is covered by unit tests in `tests/core.test.ts`; the live behaviour is
+not.
+
+### Why this section exists
+
+The 2026-11-28 live check showed a long cloud synthesis question returning
+"Not found" after ~13.5 s with callMode `ONLY_IN_CLOUD`. The model had
+answered, but the answer was discarded. Root cause, found 2026-11-30: the
+claim verifier in `src/lib/answer.ts` (`parseClaims`) demanded that every
+number appear in **every** cited capture. A correct synthesis listing two
+receipts, each with its own amount, could never verify by construction.
+Fixed 2026-11-30: a multi-cited sentence is now verified against the **union**
+of its cited captures (still fail-closed — a computed total present in no
+cited capture still fails). The cloud answer prompt was hardened at the same
+time: quote numbers exactly, never compute sums/totals, list each value
+separately with its own citation. Totals are answered locally by the
+deterministic aggregate, not by the model.
+
+### Console prerequisites (UNVERIFIED, outside this repo)
+
+Live cloud behaviour depends on console provisioning that no commit can
+prove. Before filming, confirm in the Firebase console:
+
+1. AI Logic **Get started** flow has been run (provisions the service
+   account and the API key allowlist). See `docs/plan/tasks.md` — still an
+   unchecked item.
+2. A reCAPTCHA Enterprise key is registered for the Web app under App Check,
+   with enforcement on. Also still unchecked in `docs/plan/tasks.md`.
+
+If either is missing, cloud calls fail and long synthesis degrades to the
+labelled local fallback; that is expected behaviour, not a code bug.
+
+### ON_DEVICE check
+
+1. Filming machine: Chrome desktop 139+ with Gemini Nano 4 downloaded
+   (`chrome://components` → Optimization Guide On Device Model).
+2. Sign in to Demo mode, press **Reset demo data**.
+3. Ask a short question, e.g. "wifi password".
+4. Open the HUD: expect `inferenceSource` **ON_DEVICE** and callMode
+   `ONLY_ON_DEVICE`.
+5. If the HUD shows `SIMULATED` / `LOCAL_LOOKUP`, Nano is not ready on that
+   profile — check the model download and do not present the local fallback
+   as a model run.
+
+### IN_CLOUD check
+
+Ask the pinned long-synthesis question: **"Summarize what I captured about
+medicine"**. It contains "summarize", so it routes `ONLY_IN_CLOUD` with
+summaries only (never tags, originals, or embeddings). Expect a grounded
+answer citing both medicine captures (the box and the voice memo) and the HUD
+to log **IN_CLOUD**.
+
+Notes for filming:
+
+- The primary model (`gemini-3.8-flash`) may take up to ~12 s before the fast
+  fallback (`gemini-3.5-flash-lite`) answers, so a total of ~13 s is expected
+  behaviour, not a failure. Allow a jump cut when filming.
+- The cloud answer lists each value separately with its citation; it never
+  states a computed total. For the total, ask "total my lunch spending" —
+  expect **445,000 VND**, `LOCAL_LOOKUP`, ~1 ms, from the deterministic
+  aggregate.
+- Never hardcode HUD values. A `SIMULATED` label is an honest local fallback,
+  not a model run.

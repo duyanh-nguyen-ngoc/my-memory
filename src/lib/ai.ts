@@ -578,6 +578,7 @@ export async function answerQuestion(
       'Cite every factual claim inline with its capture id in square brackets, e.g. [cap_123].',
       'If the captures do not support an answer, reply exactly NOT_FOUND.',
       'Never give advice or infer values that are not present.',
+      'Quote every number, date, and code exactly as written in the cited captures; never compute sums, totals, ratios, or dates. If the question asks for a total, list each value separately with its own citation instead of adding them up.',
       '',
       `Question: ${question}`,
       '',

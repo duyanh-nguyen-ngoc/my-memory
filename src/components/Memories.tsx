@@ -63,6 +63,8 @@ interface Props {
   onGroupByTagChange: (next: boolean) => void;
   captureRequest?: { kind: 'photo' | 'voice' | 'note'; nonce: number };
   onCaptureRequestConsumed?: () => void;
+  /** Navigation-driven view request from App (nav item / brand click). */
+  viewOverride?: { view: 'overview' | 'all'; nonce: number };
   displayName?: string | null;
   storageUsage?: number | null;
   technical?: boolean;
@@ -129,6 +131,7 @@ export default function Memories({
   onGroupByTagChange,
   captureRequest,
   onCaptureRequestConsumed,
+  viewOverride,
   displayName,
   storageUsage,
   technical = false,
@@ -204,6 +207,17 @@ export default function Memories({
     setPage(0);
     setGroupPage(0);
   }, [externalFiltersKey, sharedActiveTags.length, groupByTag, typeFilter, dateFilter]);
+
+  // Navigation requests (nav item → all, brand → overview) are explicit and
+  // must win over the filter-driven transition above on the same render.
+  const appliedViewNonce = useRef(viewOverride?.nonce ?? 0);
+  useEffect(() => {
+    if (!viewOverride || viewOverride.nonce === appliedViewNonce.current) return;
+    appliedViewNonce.current = viewOverride.nonce;
+    setView(viewOverride.view);
+    setPage(0);
+    setGroupPage(0);
+  }, [viewOverride]);
 
   const stopTracks = () => {
     streamRef.current?.getTracks().forEach((track) => track.stop());

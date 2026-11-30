@@ -133,6 +133,10 @@ export default function App() {
   const [typeFilter, setTypeFilter] = useState<TypeFilter>('all');
   const [dateFilter, setDateFilter] = useState<DateFilter>('all');
   const [groupByTag, setGroupByTag] = useState(false);
+  const [memoriesViewOverride, setMemoriesViewOverride] = useState<
+    { view: 'overview' | 'all'; nonce: number } | undefined
+  >();
+  const viewNonceRef = useRef(0);
   const activeUidRef = useRef<string | undefined>(undefined);
   const [trashReturnTab, setTrashReturnTab] = useState<Tab>('forget');
   const [firebaseError, setFirebaseError] = useState<string | null>(null);
@@ -404,6 +408,7 @@ export default function App() {
     setTechnicalDetails(false);
     setCloud(CLOUD_EXTRACT_INITIAL);
     setCaptureRequest(undefined);
+    setMemoriesViewOverride(undefined);
     activeUidRef.current = undefined;
   };
 
@@ -822,7 +827,33 @@ export default function App() {
     setTab('ask');
   };
 
+  /** Nav item "Memories" always lands on the full list, not the overview. */
+  const openMemoriesList = () => {
+    setActiveTags([]);
+    setTypeFilter('all');
+    setDateFilter('all');
+    setGroupByTag(false);
+    viewNonceRef.current += 1;
+    setMemoriesViewOverride({ view: 'all', nonce: viewNonceRef.current });
+    setTab('memories');
+  };
+
+  /** Brand/title always lands on Overview with the filters reset. */
+  const openOverview = () => {
+    setActiveTags([]);
+    setTypeFilter('all');
+    setDateFilter('all');
+    setGroupByTag(false);
+    viewNonceRef.current += 1;
+    setMemoriesViewOverride({ view: 'overview', nonce: viewNonceRef.current });
+    setTab('memories');
+  };
+
   const handleTabChange = (nextTab: Tab) => {
+    if (nextTab === 'memories') {
+      openMemoriesList();
+      return;
+    }
     if (nextTab !== 'ask') {
       setAskSeed(undefined);
       setAskCaptureId(undefined);
@@ -1043,6 +1074,7 @@ export default function App() {
       <SideNav
         active={tab}
         onChange={handleTabChange}
+        onBrandClick={openOverview}
         language={language}
         reviewCount={pendingCount}
         memoriesCount={activeCaptures.length}
@@ -1078,12 +1110,17 @@ export default function App() {
         onQuickCapture={handleQuickCapture}
       />
       <header className="relative flex items-center justify-between px-5 pt-4 md:hidden">
-        <div className="flex items-center gap-2 md:hidden">
+        <button
+          type="button"
+          onClick={openOverview}
+          aria-label={t(language, 'appName')}
+          className="flex min-h-11 items-center gap-2 rounded-xl md:hidden"
+        >
           <span className="grid h-8 w-8 place-items-center rounded-xl bg-accent text-white">
             <Fingerprint size={18} />
           </span>
           <span className="text-md font-black tracking-tight">{t(language, 'appName')}</span>
-        </div>
+        </button>
         <div className="flex items-center gap-2">
           <button
             type="button"
@@ -1164,6 +1201,7 @@ export default function App() {
             onGroupByTagChange={setGroupByTag}
             captureRequest={captureRequest}
             onCaptureRequestConsumed={() => setCaptureRequest(undefined)}
+            viewOverride={memoriesViewOverride}
             displayName={session.mode === 'google' ? session.displayName || session.email?.split('@')[0] : null}
             storageUsage={storageUsage}
             technical={technicalDetails}
@@ -1211,6 +1249,7 @@ export default function App() {
             onRestore={handleRestore}
             trashDays={settings.trashRetentionDays}
             maskedCaptureIds={expiryReviewIds}
+            duplicateCount={duplicateCount}
           />
         )}
         {tab === 'trash' && (

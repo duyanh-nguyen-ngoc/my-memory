@@ -86,14 +86,35 @@ export function verifyClaim(sentence: string, capture: CaptureRecord): boolean {
   return claimNumbers.length > 0 || hasTokenOverlap;
 }
 
-function parseClaims(text: string, sources: CaptureRecord[]): Claim[] {
+/**
+ * Fail-closed claim verification, exported for tests.
+ *
+ * A sentence that cites several captures is verified against the UNION of
+ * those captures: every number/code in the sentence must appear in at least
+ * one cited capture, and at least one domain token must match. The old
+ * per-capture check (every cited capture must contain every number) made a
+ * correct multi-capture synthesis unverifiable by construction — a cloud
+ * answer listing two receipts, each with its own amount, could never verify,
+ * so long synthesis always degraded to "Not found". A computed value (e.g. a
+ * summed total present in no cited capture) still fails, as it must.
+ */
+export function parseClaims(text: string, sources: CaptureRecord[]): Claim[] {
   const sentences = text.split(/(?<=[.!?])\s+/).map((s) => s.trim()).filter(Boolean);
   const claims: Claim[] = [];
   for (const sentence of sentences) {
     const ids = [...sentence.matchAll(/\[(cap_[^\]]+)\]/g)].map((m) => m[1]);
     const cited = ids.map((id) => sources.find((s) => s.id === id)).filter(Boolean) as CaptureRecord[];
     if (!cited.length) continue;
-    const verified = cited.every((capture) => verifyClaim(sentence, capture));
+    // Merge the cited captures into one evidence record so verifyClaim checks
+    // each number/code against the union of the cited captures, not each one.
+    const merged: CaptureRecord = {
+      ...cited[0],
+      summary: cited.map((capture) => capture.summary).join(' '),
+      entities: cited.flatMap((capture) => [...capture.entities, captureExpiry(capture) || ''].filter(Boolean)),
+      derivedText: cited.map((capture) => capture.derivedText || '').filter(Boolean).join(' '),
+      tags: cited.flatMap((capture) => capture.tags || []),
+    };
+    const verified = verifyClaim(sentence, merged);
     claims.push({ text: sentence, captureId: cited[0].id, verified });
   }
   return claims;

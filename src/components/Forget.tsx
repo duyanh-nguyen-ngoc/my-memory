@@ -17,6 +17,8 @@ interface Props {
   trashDays: number;
   /** Captures awaiting an expiry decision must stay visually masked here too. */
   maskedCaptureIds?: Set<string>;
+  /** Copy counts per capture id (from `copyCounts`), so a duplicate proposal shows "2 copies" like the Memories card does. */
+  duplicateCount?: Map<string, number>;
 }
 
 export default function Forget({
@@ -29,6 +31,7 @@ export default function Forget({
   onRestore,
   trashDays,
   maskedCaptureIds,
+  duplicateCount,
 }: Props) {
   const pending = proposals.filter((p) => !p.decided);
   const kept = proposals.filter((p) => p.decided === 'keep').length;
@@ -98,6 +101,7 @@ export default function Forget({
             {pending.map((proposal, index) => {
               const capture = captures.find((item) => item.id === proposal.captureId);
               const related = captures.find((item) => item.id === proposal.relatedCaptureId);
+              const copies = duplicateCount?.get(proposal.captureId) || 0;
               const hidden = Boolean(
                 capture && (maskedCaptureIds?.has(capture.id) || (proposal.reason === 'expired' && !proposal.decided)),
               );
@@ -131,8 +135,15 @@ export default function Forget({
                         <h3 className="mt-0.5 truncate text-lg font-bold">{capture?.summary || proposal.captureId}</h3>
                       )}
                     </div>
-                    <span className="shrink-0 rounded-full bg-surface2 px-2 py-0.5 text-xs font-semibold text-ink2">
-                      {index + 1} / {pending.length}
+                    <span className="flex shrink-0 flex-col items-end gap-1">
+                      <span className="rounded-full bg-surface2 px-2 py-0.5 text-xs font-semibold text-ink2">
+                        {index + 1} / {pending.length}
+                      </span>
+                      {proposal.reason === 'duplicate' && copies > 1 && (
+                        <span className="inline-flex w-fit items-center gap-1 rounded-full bg-accent-soft px-2 py-0.5 text-xxs font-bold text-accent">
+                          {t(language, 'duplicateCopiesShort', { n: copies })}
+                        </span>
+                      )}
                     </span>
                   </div>
                   {hidden && (

@@ -3,7 +3,7 @@ import { describe, it } from 'node:test';
 import type { CaptureRecord } from '../src/types';
 import { embed, contentWords } from '../src/lib/embeddings';
 import { isLongSynthesisQuestion, searchCaptures, tagBrowseTarget, informativeQuestionWords } from '../src/lib/search';
-import { buildAnswer, extractNumberTokens, verifyClaim } from '../src/lib/answer';
+import { buildAnswer, extractNumberTokens, parseClaims, verifyClaim } from '../src/lib/answer';
 import { isAggregateQuestion, captureAmount } from '../src/lib/aggregate';
 import { isDuplicateQuestion, buildDuplicateAnswer } from '../src/lib/duplicateBrowse';
 import {
@@ -116,6 +116,18 @@ async function createCorpus(): Promise<CaptureRecord[]> {
   ]);
 }
 
+/** The exact 10-capture demo seed from `src/lib/store.ts`, as node-test records. */
+async function createSeedCorpus(): Promise<CaptureRecord[]> {
+  return Promise.all(
+    SEED_ITEMS.map((item) =>
+      makeCapture({
+        ...item,
+        retentionState: item.protectedReason ? 'protected' : 'active',
+      }),
+    ),
+  );
+}
+
 describe('embeddings and search', () => {
   it('filters EN and VI stopwords while preserving domain terms', () => {
     const words = contentWords('When does mum medicine expire và của tôi');
@@ -224,6 +236,35 @@ describe('answer assembly, corpus QA, and fail-closed verifier', () => {
     assert.equal(verifyClaim('Home Wi-Fi password is fake9999 [cap_wifi].', wifi), false);
     assert.equal(verifyClaim('Home Wi-Fi password is songhong2024 [cap_wifi].', wifi), true);
     assert.equal(verifyClaim('Drink water every morning [cap_med].', med), false);
+  });
+
+  it('verifies a multi-cited sentence against the union of its cited captures', async () => {
+    const corpus = await createCorpus();
+    const lunch1 = corpus.find((c) => c.id === 'cap_lunch1')!;
+    const lunch2 = corpus.find((c) => c.id === 'cap_lunch2')!;
+    // Each amount on its own: the old per-capture check rejected this, so a
+    // correct cloud synthesis listing two receipts could never verify.
+    const listed = parseClaims(
+      'Lunch receipts are 45,000 VND and 65,000 VND [cap_lunch1] [cap_lunch2].',
+      [lunch1, lunch2],
+    );
+    assert.equal(listed.length, 1);
+    assert.equal(listed[0]?.verified, true);
+    // A single-cited sentence still verifies against its one capture.
+    const single = parseClaims('Lunch cost 45,000 VND at Highlands Coffee [cap_lunch1].', [lunch1]);
+    assert.equal(single[0]?.verified, true);
+    // A computed total appears in no cited capture and must still fail.
+    const summed = parseClaims(
+      'Lunch total is 110,000 VND [cap_lunch1] [cap_lunch2].',
+      [lunch1, lunch2],
+    );
+    assert.equal(summed[0]?.verified, false);
+    // A number from an uncited capture must still fail.
+    const foreign = parseClaims(
+      'Lunch receipts are 45,000 VND and 51F-123.45 [cap_lunch1] [cap_lunch2].',
+      [lunch1, lunch2],
+    );
+    assert.equal(foreign[0]?.verified, false);
   });
 
   it('never treats "null" or invalid expiry text as evidence', async () => {
@@ -838,6 +879,28 @@ describe('local Ask suggestions', () => {
       assert.doesNotMatch(q.question, /license plate|lunch receipt|mum's medicine/i);
     }
   });
+
+  it('generates grammatical English chips over the demo seed', async () => {
+    const seed = await createSeedCorpus();
+    const knownTags = [...new Set(seed.flatMap((capture) => capture.tags || []))];
+    // Both the self-check path (no known tags) and the Ask-screen path
+    // (tag names passed as known tags) must stay clean.
+    for (const tags of [[], knownTags]) {
+      const questions = suggestQuestions(seed, 'en', false, tags).map((item) => item.question);
+      assert.ok(questions.length > 0, `no questions with knownTags=${JSON.stringify(tags)}`);
+      for (const question of questions) {
+        assert.doesNotMatch(question, /\bmat\b/i);
+        assert.doesNotMatch(question, /about total/i);
+        assert.doesNotMatch(question, /about voice/i);
+        assert.doesNotMatch(question, /—/);
+        assert.doesNotMatch(question, /songhong2024/);
+      }
+    }
+    const questions = suggestQuestions(seed, 'en').map((item) => item.question);
+    assert.ok(questions.some((q) => /wifi password/i.test(q)));
+    assert.ok(questions.some((q) => /medicine/i.test(q)));
+    assert.ok(questions.some((q) => /Mum's medicine box expire/i.test(q)));
+  });
 });
 
 describe('local self-check and call-mode provenance', () => {
@@ -847,6 +910,17 @@ describe('local self-check and call-mode provenance', () => {
     assert.ok(res.inCorpusTotal > 0 && res.inCorpusTotal <= 5);
     assert.equal(res.inCorpusGrounded, res.inCorpusTotal);
     assert.equal(res.outCorpusTotal, 5);
+    assert.equal(res.outCorpusNotFound, 5);
+  });
+
+  it('self-check grounds every derived question over the demo seed (5/5)', async () => {
+    // Regression test for the 2026-11-28 live check, where the self-check read
+    // 4/5 because a derived question was "What did I say about voice?" —
+    // `voice` is a generic word that matched no capture.
+    const seed = await createSeedCorpus();
+    const res = await runLocalSelfCheck(seed, 0.28);
+    assert.equal(res.inCorpusTotal, 5);
+    assert.equal(res.inCorpusGrounded, res.inCorpusTotal);
     assert.equal(res.outCorpusNotFound, 5);
   });
 
