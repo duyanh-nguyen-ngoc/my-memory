@@ -51,10 +51,10 @@ export function buildCopyText(capture: CaptureRecord): string {
 export function sourceCountLabel(
   language: Language,
   sources: CaptureRecord[],
-  labelFor: (type: CaptureRecord['type']) => string,
+  labelFor: (type: CaptureRecord['type'], count: number) => string,
 ): string {
   const counts = new Map<CaptureRecord['type'], number>();
   sources.forEach((capture) => counts.set(capture.type, (counts.get(capture.type) || 0) + 1));
-  const parts = Array.from(counts, ([type, count]) => `${count} ${labelFor(type)}`);
+  const parts = Array.from(counts, ([type, count]) => `${count} ${labelFor(type, count)}`);
   return `${t(language, 'source')}: ${parts.join(', ')}`;
 }

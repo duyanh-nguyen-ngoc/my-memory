@@ -16,6 +16,26 @@ export function typeLabel(language: Language, type: CaptureType | TypeFilter): s
   return t(language, key);
 }
 
+/** Plural capture-type labels for cited-source counts ("2 Notes", not "2 Note"). */
+export function pluralTypeLabel(language: Language, type: CaptureType | TypeFilter, count: number): string {
+  if (count <= 1 || type === 'all') return typeLabel(language, type);
+  const key = type === 'photo' ? 'sourcePhotos' : type === 'voice' ? 'sourceVoices' : 'sourceNotes';
+  return t(language, key);
+}
+
+/** Count-aware labels for tag groups, collection tiles and tag-chip aria text. */
+export function groupEntryCountLabel(language: Language, count: number): string {
+  return t(language, count === 1 ? 'groupEntryOne' : 'groupEntries', { n: count });
+}
+
+export function tagFilterCountLabel(language: Language, count: number): string {
+  return t(language, count === 1 ? 'tagFilterCountOne' : 'tagFilterCount', { n: count });
+}
+
+export function untaggedHintLabel(language: Language, count: number): string {
+  return t(language, count === 1 ? 'untaggedHintOne' : 'untaggedHint', { n: count });
+}
+
 /** Warm archival tokens for type placeholders and badges. */
 export const TYPE_STYLE: Record<CaptureType, string> = {
   photo: 'bg-accent-soft text-accent',

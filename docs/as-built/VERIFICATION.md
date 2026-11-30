@@ -39,6 +39,7 @@
 | Ask suggestions de-duplicated from tags (2026-11-26) | CMP-003 | ENT-001 / tag rail | UI-003, Ask discovery | Verified (unit + headless browser + build): 44/44 tests; `suggestQuestions` with `knownTags` returns no tag-name or tag-total question and skips recent questions. Playwright Chromium 1440px with a `#myphoto` tag added via the detail sheet: the five "From your memories" chips contain no tag name and no "Total my #" chip, while "Ask by tag" lists `#myphoto`; no uncaught errors. `npm run typecheck && npm run lint && npm test && npm run build` pass (`index-D5nMnuOT.js`). |
 | Single query input (2026-11-26) | CMP-001, CMP-003 | Ask query | UI-002, UI-003, DesktopTopBar | Verified (headless browser + unit/build): the desktop top bar has 0 query inputs (capture + language buttons only); the Ask page has exactly 1 query box and Ctrl/⌘K focuses it; no uncaught errors. `npm run typecheck && npm run lint && npm test && npm run build` pass (`index-D3Mq8GG-.js`). |
 | Review fixes: chips & hints (2026-11-24) | CMP-001, CMP-006 | provenance / tag groups / Cloud AI consent | UI-002, UI-003, UI-005 | Verified (headless browser + unit/build): Playwright Chromium in fresh demo sessions at 1440px and 375px — no nested `button button`, static chip on each card, tapping it opens one detail sheet, the chip in the sheet expands and collapses its plain-language hint, the suggestions dialog closes after the last group is dismissed and stays closed, no console warnings or uncaught errors (14/14 checks). `npm run typecheck && npm run lint && npm test && npm run build` pass (39/39 tests; `index-j_cKHHZQ.js`). UNVERIFIED: the `role="img"` cloud chip needs Cloud AI consent, unavailable in demo mode without Firebase config; live provider retention behaviour for the new hint wording was not checked. |
+| Plural labels, demo photos, cloud honesty (2026-11-30) | CMP-001, CMP-003, CMP-006 | ENT-001 / FLOW-003 / FLOW-005 | UI-002, UI-003, UI-005 | Verified (unit/build): 57/57 tests cover EN singular/plural labels, cited-source type counts, the 2-photo seed with text evidence and a sanitised OTP illustration, and the offline refusal keeping `SIMULATED`/`LOCAL_LOOKUP` with explicit "nothing was sent" wording. `npm run typecheck && npm run lint && npm test && npm run build` pass (`index-dvjUQZjq.js`). UNVERIFIED: live browser rendering of the new labels/illustrations and a real `ON_DEVICE`/`IN_CLOUD` HUD run (no Nano / live AI Logic in this VM); see the filming checklist below. |
 
 **2026-11-23 correction:** the "Try the 4 core loops" guide was removed the
 same day it moved to the sidebar. The two rows mentioning `DemoWalkthrough` /
@@ -136,3 +137,41 @@ Notes for filming:
   aggregate.
 - Never hardcode HUD values. A `SIMULATED` label is an honest local fallback,
   not a model run.
+
+### Why Demo Mode showed 0 on-device | 0 cloud (2026-11-30)
+
+Owner report: "Summarize my lunch receipts and cafe menu" + **Send to cloud**
+returned `LOCAL_LOOKUP` / `OFFLINE_SYNTHESIS_REQUIRES_CONNECTION`, with the HUD
+still at 0 | 0. Diagnosis: `navigator.onLine` was false, so
+`answerQuestion()` in `src/lib/ai.ts` refused before loading the SDK. No data
+was sent and no model ran; `SIMULATED` / `LOCAL_LOOKUP` is the correct
+provenance and the two real counters must stay at zero. The consent dialog is
+now suppressed while offline, and the refusal text states explicitly that
+nothing was sent and no model ran. Do not relabel this path as `IN_CLOUD` or
+`ON_DEVICE` for the video.
+
+Checklist for a genuine HUD scene (all items are external to this repo and
+remain UNVERIFIED here):
+
+1. Browser must be online: `navigator.onLine === true` (a wired connection,
+   not Chrome's offline mode). If it is false, the offline refusal is expected.
+2. `.env` must carry the Firebase Web config (`VITE_FIREBASE_API_KEY`,
+   `VITE_FIREBASE_PROJECT_ID`, `VITE_FIREBASE_APP_ID`) and
+   `VITE_RECAPTCHA_SITE_KEY`; rebuild and redeploy after any change.
+3. Firebase console: run **AI Services → AI Logic → Get started** so the
+   service account and API key allowlist exist (still unchecked in
+   `docs/plan/tasks.md`).
+4. Firebase console: register the reCAPTCHA Enterprise key under App Check and
+   keep enforcement on. In local Chrome dev, copy the debug token printed in
+   the browser console and allow-list it under
+   **App Check → Apps → Manage debug tokens** (also still unchecked).
+5. **ON_DEVICE:** Chrome desktop 139+, Prompt API flag enabled, Gemini Nano 4
+   downloaded. Short questions should then log `ON_DEVICE` /
+   `ONLY_ON_DEVICE`; otherwise the local lookup is the honest result.
+6. **IN_CLOUD:** ask a long synthesis question online, confirm the sensitive
+   dialog only if you want derived summaries sent, and expect HUD `IN_CLOUD` /
+   `ONLY_IN_CLOUD` from the SDK response. If console provisioning is missing,
+   `CLOUD_SYNTHESIS_FAILED` is the honest failure, not a code bug.
+
+Metadata-only privacy still applies: originals, transcripts, tags and
+embeddings never leave the device; only derived summaries go to the cloud.

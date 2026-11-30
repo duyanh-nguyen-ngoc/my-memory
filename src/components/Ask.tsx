@@ -25,7 +25,7 @@ import AnswerProof from './AnswerProof';
 import { sourceCountLabel } from '../lib/captureView';
 import { suggestQuestions } from '../lib/askSuggestions';
 import { toggleTagSelection, type TagOption } from '../lib/tagOptions';
-import { typeLabel } from '../lib/uiFormat';
+import { pluralTypeLabel } from '../lib/uiFormat';
 import type { QuickCapture } from './DesktopTopBar';
 
 interface Props {
@@ -455,7 +455,9 @@ export default function Ask({
                   {technical && `${answer.latencyMs} ms · `}
                   {answer.sources.length > 0
                     ? technical
-                      ? sourceCountLabel(language, answer.sources, (type) => typeLabel(language, type))
+                      ? sourceCountLabel(language, answer.sources, (type, count) =>
+                          pluralTypeLabel(language, type, count),
+                        )
                       : t(language, 'fromDevices', { n: answer.sources.length })
                     : t(language, 'fromDevice')}
                 </span>

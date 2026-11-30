@@ -206,13 +206,17 @@ interface SeedItem {
   tags: string[];
   derivedText?: string;
   protectedReason?: string;
+  /** Synthetic demo illustration, not a real photograph (owner decision 2026-11-30). */
+  originalRef?: string;
+  thumbnail?: string;
 }
 
 /**
- * Demo seed v2026-11-28 (owner spec §2, option B). Fixed dates and times,
- * one role per capture, 10 records total. Image generation was unavailable;
- * entries that would have been photos are typed `note` and keep their text as
- * evidence instead of pretending a generic icon is a photograph.
+ * Demo seed v2026-11-28 (owner spec §2, option B), amended 2026-11-30. Fixed
+ * dates and times, one role per capture, 10 records total. The two photo
+ * captures reuse the synthetic `public/demo/*.svg` illustrations as their
+ * original/thumbnail because image generation is unavailable; they are
+ * illustrations, not real photographs. Text evidence is kept alongside them.
  */
 export const SEED_ITEMS: SeedItem[] = [
   {
@@ -305,7 +309,9 @@ export const SEED_ITEMS: SeedItem[] = [
   },
   {
     id: 'cap_medicine_box',
-    type: 'note',
+    type: 'photo',
+    originalRef: '/demo/medicine-box.svg',
+    thumbnail: '/demo/medicine-box.svg',
     summary: "Mum's medicine box — expiry 03/2027",
     entities: ['medicine', 'thuoc', 'mum', 'me', 'expiry', '03/2027', 'pharmacy'],
     expiryDate: '2027-03',
@@ -317,7 +323,9 @@ export const SEED_ITEMS: SeedItem[] = [
   },
   {
     id: 'cap_otp_shot',
-    type: 'note',
+    type: 'photo',
+    originalRef: '/demo/otp-shot.svg',
+    thumbnail: '/demo/otp-shot.svg',
     summary: 'Screenshot of an expired OTP code',
     entities: ['otp', 'code', 'expired', '10 Nov', 'screenshot'],
     expiryDate: '2026-11-10',
@@ -345,6 +353,8 @@ export async function seedDemoCaptures(explicitDemo = false, force = false): Pro
       inferenceSource: 'SIMULATED',
       retentionState: item.protectedReason ? 'protected' : 'active',
       derivedText: item.derivedText,
+      originalRef: item.originalRef,
+      thumbnail: item.thumbnail,
       embedding: await embed(searchable),
       protectedReason: item.protectedReason,
       demo: true,

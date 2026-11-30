@@ -2314,3 +2314,67 @@ Single commit for all fixes (owner instruction 2026-11-30 01:24 VN). P1 first, t
       A cache-busted live HTML request serves `index-CCAFnikM.js` and
       `index-BsBnoJ2_.css`; the hashed JS, CSS and `/sw.js` return HTTP 200.
       Live HUD / Nano behaviour remains UNVERIFIED in this environment.
+
+## UI pluralization, demo photos, and cloud honesty (2026-11-30, owner report)
+
+Owner report (2026-11-30, VN): "Source: 2 Note" on the lunch-total answer,
+"1 entries" on tag collections, "1 memories without a tag" on the untagged
+tile; the demo seed still has 0 Photos (medicine box and expired OTP
+screenshot are typed `note`); and a long synthesis question in Demo Mode
+returns `LOCAL_LOOKUP` / `OFFLINE_SYNTHESIS_REQUIRES_CONNECTION`, leaving the
+HUD at 0 on-device | 0 cloud.
+
+Decisions (owner 2026-11-30):
+- **Real provenance only.** Never relabel a `SIMULATED` result as
+  `IN_CLOUD`/`ON_DEVICE` and never increment those HUD counters without an SDK
+  response. Make the offline/cloud-unavailable UX explicit and document the
+  exact online + console steps needed for a real run.
+- **Synthetic demo illustrations.** Image generation still fails with
+  "Insufficient balance". Reuse the existing `public/demo/*.svg` assets as
+  `originalRef`/`thumbnail` for the two photo captures, clearly documented as
+  illustrations, not real photographs. Amend the 2026-11-28 D2 deviation
+  rather than editing the old note silently. Sanitise the OTP SVG so no code is
+  legible.
+
+- [x] U1 Count-aware i18n for source type labels, tag-entry counts, untagged
+      tile and tag-chip aria labels (EN singular/plural, VI number-neutral);
+      no grammar hardcoded in components.
+
+      Note (2026-11-30): helpers in `uiFormat.ts` (`pluralTypeLabel`,
+      `groupEntryCountLabel`, `tagFilterCountLabel`, `untaggedHintLabel`) feed
+      `Ask`, `Memories`, `TagRail` and `TagFilterBar`. "Source: 2 Note" now
+      reads "Source: 2 Notes", "1 entries" → "1 entry", "1 memories without a
+      tag" → "1 memory without a tag"; the same class of bug in tag-chip aria
+      labels ("1 captures") is fixed too.
+- [x] U2 Flip `cap_medicine_box` and `cap_otp_shot` to `photo`, attach the
+      SVG assets through `SeedItem`, keep summary/entities/derivedText,
+      `protectedReason`, expiry and masked OTP. Add seed type/media tests.
+
+      Note (2026-11-30): seed is now 2 photo / 2 voice / 6 note. The OTP SVG
+      still printed `849201`, so the code was replaced with masked bars before
+      reusing it; the bundle contains no legible code. **Dated amendment of
+      D2 (2026-11-28):** the owner's 2026-11-30 choice overrides the earlier
+      "relabel photos as notes" deviation. These are synthetic SVG
+      illustrations, not real photographs; image generation still reports
+      "Insufficient balance". The old D2 note is left intact as history.
+- [x] U3 Cloud honesty: do not offer the sensitive-cloud consent dialog when
+      offline; state in the refusal that nothing was sent and no model ran.
+      Keep `SIMULATED`/`LOCAL_LOOKUP` and the fail-closed offline test.
+
+      Note (2026-11-30): `App` passes the consent callback only when
+      `useOnlineStatus()` is true and `services.ai` exists. The offline refusal
+      test now also asserts `SIMULATED` / `LOCAL_LOOKUP` and the explicit
+      no-send wording. No HUD counter or provenance label was faked.
+- [x] U4 Strengthen `docs/as-built/VERIFICATION.md` with the exact online,
+      Chrome 139+ Nano, AI Logic and App Check prerequisites for a real
+      `ON_DEVICE`/`IN_CLOUD` HUD run.
+
+      Note (2026-11-30): new "Why Demo Mode showed 0 on-device | 0 cloud"
+      section plus a verification-table row. Console items remain UNVERIFIED.
+- [x] U5 Verify typecheck/lint/tests/build, update as-built docs, then stop;
+      deploy and commit only on owner instruction (deploy-then-commit workflow).
+
+      Note (2026-11-30): typecheck, lint, 57/57 tests and production build
+      (`index-dvjUQZjq.js`) pass; `dist/demo/otp-shot.svg` contains no OTP
+      code. Browser rendering and the live HUD scene remain UNVERIFIED in
+      this VM. Not deployed, not committed in this pass.

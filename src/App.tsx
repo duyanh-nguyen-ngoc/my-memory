@@ -14,6 +14,7 @@ import type {
 } from './types';
 import { isFirebaseConfigured, settings } from './lib/config';
 import { useStorageEstimate } from './lib/storage';
+import { useOnlineStatus } from './lib/useOnlineStatus';
 import { countByType, type DateFilter, type TypeFilter } from './lib/dateFilter';
 import { validExpiry } from './lib/expiry';
 import {
@@ -142,6 +143,7 @@ export default function App() {
   const [firebaseError, setFirebaseError] = useState<string | null>(null);
   const booted = useRef(false);
   const storageUsage = useStorageEstimate();
+  const online = useOnlineStatus();
 
   useEffect(() => {
     if (!tagGroups.length) setSuggestionsOpen(false);
@@ -553,7 +555,9 @@ export default function App() {
       : undefined;
     const answerOptions = {
       language,
-      onSensitiveCloudConfirm: getServices().ai
+      // Offline consent is meaningless: ai.ts refuses long synthesis before
+      // any SDK call. Don't ask the user to "send" data that cannot be sent.
+      onSensitiveCloudConfirm: online && getServices().ai
         ? (sources: CaptureRecord[]) =>
             new Promise<boolean>((resolve) => setSensitiveConfirm({ captures: sources, resolve }))
         : undefined,

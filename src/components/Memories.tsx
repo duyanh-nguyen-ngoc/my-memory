@@ -21,7 +21,7 @@ import { tagCollections, recentCaptures, pickInspected, type TagCollection } fro
 import { filterByTags, toggleTagSelection, UNTAGGED_VALUE } from '../lib/tagOptions';
 import { formatBytes } from '../lib/storage';
 import { XL_MEDIA_QUERY } from '../lib/breakpoints';
-import { DATE_OPTIONS, typeLabel, TYPE_STYLE } from '../lib/uiFormat';
+import { DATE_OPTIONS, groupEntryCountLabel, typeLabel, TYPE_STYLE, untaggedHintLabel } from '../lib/uiFormat';
 import { thumbnailFor } from '../lib/thumbnails';
 import { localeForLanguage, t } from '../lib/i18n';
 import { useOutsideDismiss } from '../lib/useDialog';
@@ -599,7 +599,7 @@ export default function Memories({
       <div className="flex items-center justify-between gap-2 px-0.5">
         <h2 className="font-serif text-xl font-bold tracking-tight">{title}</h2>
         <span className="shrink-0 rounded-full border border-line bg-canvas px-2 py-0.5 text-xs font-semibold text-ink2">
-          {badge || `${items.length} ${t(language, 'groupEntries')}`}
+          {badge || groupEntryCountLabel(language, items.length)}
         </span>
       </div>
       {renderGrid(items)}
@@ -1067,7 +1067,7 @@ export default function Memories({
                     )}
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-md font-bold">#{collection.tag}</span>
-                      <span className="block text-xs text-ink3">{collection.count} {t(language, 'groupEntries')}</span>
+                      <span className="block text-xs text-ink3">{groupEntryCountLabel(language, collection.count)}</span>
                     </span>
                   </button>
                 ))}
@@ -1082,7 +1082,7 @@ export default function Memories({
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-md font-bold">{t(language, 'untagged')}</span>
-                      <span className="block text-xs text-ink3">{untaggedCount} {t(language, 'untaggedHint')}</span>
+                      <span className="block text-xs text-ink3">{untaggedHintLabel(language, untaggedCount)}</span>
                     </span>
                   </button>
                 )}

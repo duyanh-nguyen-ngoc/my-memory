@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { describe, it } from 'node:test';
 import type { CaptureRecord } from '../src/types';
 import { embed, contentWords } from '../src/lib/embeddings';
@@ -29,14 +30,22 @@ import { parseExifDateTimeOriginal } from '../src/lib/exif';
 import { matchesDateFilter, countByType, navTarget, paginate } from '../src/lib/dateFilter';
 import { formatBytes } from '../src/lib/storage';
 import { tagCollections, recentCaptures, pickInspected } from '../src/lib/collections';
-import { buildCopyText, askSuggestions } from '../src/lib/captureView';
+import { buildCopyText, askSuggestions, sourceCountLabel } from '../src/lib/captureView';
 import { suggestQuestions } from '../src/lib/askSuggestions';
 import { runLocalSelfCheck } from '../src/lib/selfcheck';
 import { mergeRemoteMetadata } from '../src/lib/metadataSync';
 import { validExpiry, captureExpiry, formatExpiry } from '../src/lib/expiry';
 import { settings } from '../src/lib/config';
 import { thumbnailFor } from '../src/lib/thumbnails';
-import { DATE_OPTIONS, daysLeft, typeLabel } from '../src/lib/uiFormat';
+import {
+  DATE_OPTIONS,
+  daysLeft,
+  groupEntryCountLabel,
+  pluralTypeLabel,
+  tagFilterCountLabel,
+  typeLabel,
+  untaggedHintLabel,
+} from '../src/lib/uiFormat';
 import { SEED_ITEMS } from '../src/lib/store';
 import { copyCounts } from '../src/lib/duplicateCount';
 
@@ -322,6 +331,9 @@ describe('answer assembly, corpus QA, and fail-closed verifier', () => {
       assert.equal(res.notFound, true);
       assert.equal(res.error, 'OFFLINE_SYNTHESIS_REQUIRES_CONNECTION');
       assert.equal(res.claims.length, 0);
+      assert.equal(res.inferenceSource, 'SIMULATED');
+      assert.equal(res.callMode, 'LOCAL_LOOKUP');
+      assert.match(res.text, /Nothing was sent and no model ran/);
     } finally {
       if (prevDescriptor) {
         Object.defineProperty(globalThis, 'navigator', prevDescriptor);
@@ -1021,6 +1033,36 @@ describe('shared UI helpers', () => {
     assert.ok(typeLabel('vi', 'note').length > 0);
     assert.deepEqual(DATE_OPTIONS.map((option) => option.value), ['all', 'week', 'month', 'year', 'older']);
   });
+
+  it('pluralizes count labels in EN while VI stays number-neutral', () => {
+    assert.equal(groupEntryCountLabel('en', 1), '1 entry');
+    assert.equal(groupEntryCountLabel('en', 2), '2 entries');
+    assert.equal(groupEntryCountLabel('vi', 1), '1 mục');
+    assert.equal(groupEntryCountLabel('vi', 2), '2 mục');
+    assert.equal(untaggedHintLabel('en', 1), '1 memory without a tag');
+    assert.equal(untaggedHintLabel('en', 2), '2 memories without a tag');
+    assert.equal(tagFilterCountLabel('en', 1), '1 capture');
+    assert.equal(tagFilterCountLabel('en', 3), '3 captures');
+  });
+
+  it('pluralizes cited-source type counts', () => {
+    const notes = Array.from({ length: 2 }, (_, index) => ({
+      id: `cap_note_${index}`,
+      type: 'note' as const,
+      summary: 'note',
+      capturedAt: '2026-11-10T10:00:00.000Z',
+    })) as CaptureRecord[];
+    const photo = {
+      id: 'cap_photo',
+      type: 'photo' as const,
+      summary: 'photo',
+      capturedAt: '2026-11-10T10:00:00.000Z',
+    } as CaptureRecord;
+    const label = sourceCountLabel('en', [...notes, photo], (type, count) => pluralTypeLabel('en', type, count));
+    assert.equal(label, 'Source: 2 Notes, 1 Photo');
+    const single = sourceCountLabel('en', [notes[0]], (type, count) => pluralTypeLabel('en', type, count));
+    assert.equal(single, 'Source: 1 Note');
+  });
 });
 
 describe('demo seed v2026-11-28 (owner spec)', () => {
@@ -1045,6 +1087,19 @@ describe('demo seed v2026-11-28 (owner spec)', () => {
     const medicine = SEED_ITEMS.find((item) => item.id === 'cap_medicine_box')!;
     assert.equal(medicine.expiryDate, '2027-03');
     assert.ok(medicine.protectedReason);
+  });
+
+  it('has two illustration-backed photo captures with text evidence intact', () => {
+    const photos = SEED_ITEMS.filter((item) => item.type === 'photo');
+    assert.deepEqual(photos.map((item) => item.id), ['cap_medicine_box', 'cap_otp_shot']);
+    for (const item of photos) {
+      assert.match(item.originalRef || '', /^\/demo\//);
+      assert.equal(item.thumbnail, item.originalRef);
+      assert.ok(item.summary.length > 0);
+      assert.ok((item.derivedText || '').length > 0);
+    }
+    const otpSvg = readFileSync(new URL('../public/demo/otp-shot.svg', import.meta.url), 'utf8');
+    assert.ok(!otpSvg.includes('849201'));
   });
 
   it('uses two different lunches summing to 445,000 and one deliberate menu pair', () => {

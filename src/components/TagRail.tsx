@@ -3,6 +3,7 @@ import type { Language } from '../types';
 import { t } from '../lib/i18n';
 import { UNTAGGED_VALUE, type TagOption } from '../lib/tagOptions';
 import { useTagFilterList } from '../lib/tagFilterList';
+import { tagFilterCountLabel } from '../lib/uiFormat';
 
 interface Props {
   language: Language;
@@ -131,7 +132,7 @@ export default function TagRail({
                 aria-pressed={untaggedSelected}
                 aria-label={
                   untaggedCount !== undefined
-                    ? `${untaggedLabel} — ${t(language, 'tagFilterCount', { n: untaggedCount })}`
+                    ? `${untaggedLabel} — ${tagFilterCountLabel(language, untaggedCount)}`
                     : untaggedLabel
                 }
                 className={rowClass(untaggedSelected)}
@@ -149,7 +150,7 @@ export default function TagRail({
                   type="button"
                   onClick={() => onToggleTag(tag)}
                   aria-pressed={selected}
-                  aria-label={count !== undefined ? `#${tag} — ${t(language, 'tagFilterCount', { n: count })}` : `#${tag}`}
+                  aria-label={count !== undefined ? `#${tag} — ${tagFilterCountLabel(language, count)}` : `#${tag}`}
                   className={rowClass(selected)}
                 >
                   <span className="truncate">#{tag}</span>
