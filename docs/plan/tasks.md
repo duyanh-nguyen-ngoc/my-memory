@@ -4,9 +4,9 @@ Scope: the Web/Chrome companion only. Google sign-in is **mandatory**. Manual
 memory deletion is supported in addition to the Forget proposal queue. Gallery
 import with EXIF dates and a user-owned tag layer (with embedding-based tag
 suggestions — design in `docs/rfc/003-auto-tagging-flow.md`) are in scope and
-tracked in their own sections below. All hackathon submission tasks (Android
-scope, demo video, judge instructions, disclosure text, submission copy) are
-intentionally out of scope. Housekeeping — git commit/push and similar chores —
+tracked in their own sections below. All hackathon submission tasks (native
+mobile scope, demo video, judge instructions, disclosure text, submission copy)
+are intentionally out of scope. Housekeeping — git commit/push and similar chores —
 is not logged here as tasks. App enhancements that strengthen the four Stage Two
 rubric criteria (Technological Implementation, Design, Potential Impact, Quality
 of Idea) are in scope; submission text, video and disclosure are not.
@@ -1366,7 +1366,7 @@ invariants remain unchanged.
 
 Scope: owner requested an explicit opt-in user agreement to use Cloud AI
 extraction (`ONLY_IN_CLOUD` via Firebase AI Logic) directly instead of relying
-on the local Nano model (which does not run on Android and may be lower
+on the local Nano model (which may be unavailable and may be lower
 quality). Consent is stored **locally on that device only** (never synced
 to Firestore) because originals are not synced across devices; originals still
 never get stored in Firebase Storage or Firestore.
@@ -1394,8 +1394,8 @@ never get stored in Firebase Storage or Firestore.
       redeploy Hosting.
       Note (2026-11-22): `firestore.rules` released to Cloud Firestore and
       Hosting live at <https://my-memory-hybrid-2026.web.app> (HTTP 200,
-      `index-kbo1NohG.js` / `index-B9MxilHa.css`). Live Android/mobile Cloud AI
-      extraction needs a manual browser test.
+      `index-kbo1NohG.js` / `index-B9MxilHa.css`). Live Cloud AI extraction in
+      Chrome needs a manual browser test.
 
 ## Multi-tag selection & Clear-all filter fix (2026-11-22)
 
@@ -2298,7 +2298,7 @@ Single commit for all fixes (owner instruction 2026-11-30 01:24 VN). P1 first, t
 - [x] P1.2 Forget queue shows the same "{n} copies" pill as Memories for duplicate proposals (`duplicateCount` map passed from App).
 - [x] P1.3 Self-check back to 5/5 over the demo seed: fixed by P1.1 (the failing question was "What did I say about voice?"); add a seed-based self-check test asserting grounded === total.
 - [x] P1.4 Cloud-consent dialog wording: Cancel keeps the answer on-device, nothing is sent (EN + VI).
-- [x] P1.5 README: Web/Chrome only — About, Platforms row, Features photo/match-score line, Roadmap Android item, status-table Android row.
+- [x] P1.5 README: Web/Chrome only — About, Platforms row, Features photo/match-score line, Roadmap native-mobile item, status-table native-mobile row.
 - [x] P0 Cloud verifier: `parseClaims` verifies a multi-cited sentence against the UNION of its cited captures (still fail-closed: a number in no cited capture fails). This is the 28/11 "Not found after 13.5s" mechanism: the cloud model answered correctly with both receipts cited, but the old verifier demanded every number in every cited capture. Cloud answer prompt hardened: quote numbers exactly, never compute sums/totals — list each value separately with its citation.
 - [x] P0 docs: hybrid verification steps for the filming machine in `docs/as-built/VERIFICATION.md` (ON_DEVICE on Chrome 139+ with Nano; IN_CLOUD via the pinned long-synthesis question; primary may take up to ~12s before the fast fallback answers; console prerequisites AI Logic Get started + reCAPTCHA key + enforcement still unchecked in tasks.md).
 - [x] Verify typecheck/lint/tests/build. Browser/Playwright unavailable in this environment; live HUD check remains UNVERIFIED.
@@ -2378,3 +2378,46 @@ Decisions (owner 2026-11-30):
       (`index-dvjUQZjq.js`) pass; `dist/demo/otp-shot.svg` contains no OTP
       code. Browser rendering and the live HUD scene remain UNVERIFIED in
       this VM. Not deployed, not committed in this pass.
+
+## README accuracy pass (2026-11-30, owner-approved scope)
+
+Scope: owner chose to fix only statements that no longer match the as-built
+Web build. No new sections, no roadmap or Getting-started changes.
+
+- [x] R1 Fix the hybrid-inference description (Features + How it works + Mermaid)
+      and the per-call-site Tech-stack mode row: short answers never use
+      `PREFER_ON_DEVICE` / cloud; long synthesis is `ONLY_IN_CLOUD`.
+- [x] R2 State the labelled local lexical embedder fallback honestly in the
+      Tech-stack Embeddings row, keeping EmbeddingGemma 2 as the production pin.
+- [x] R3 Replace "On-device ASR and OCR" with local recording + optional user
+      transcript; ASR/OCR planned, not bundled.
+- [x] R4 Verify doc links and run typecheck/build; mark tasks done.
+
+      Note (2026-11-30): only the six agreed lines changed; About, other
+      Features, Save/Forget rows, repo layout, status table, Getting started
+      and Roadmap are untouched. All 10 relative doc links resolve; typecheck
+      and production build pass (same JS hash `index-dvjUQZjq.js` — docs only).
+      No deploy or commit in this pass (owner workflow).
+
+## Remove native-mobile references from active docs (2026-11-30)
+
+Owner instruction: remove all native-mobile references from active documentation. Scope chosen
+by owner: active docs **and** historical notes in `tasks.md` /
+`VERIFICATION.md`. Frozen `docs/rfc/`, `docs/adr/` and `docs/prototypes/`
+remain untouched — they are historical design, not build sources, and any
+correction there would need an explicit dated amendment.
+
+- [x] D1 Remove native-mobile wording from `AGENTS.md`, `README.md`,
+      `docs/ARCHITECTURE.md`, `docs/operations/WEB_SETUP.md` and
+      `docs/requirements/BRD-my-memory.md`; keep the Web/Chrome-only scope.
+- [x] D2 Update the historical notes in `docs/plan/tasks.md` and the
+      `docs/as-built/VERIFICATION.md` table row, plus the README accuracy-pass
+      task note, without changing their verification meaning.
+- [x] D3 Check links, run typecheck/build and mark tasks done.
+
+      Note (2026-11-30): README loses the status-table row and the roadmap item
+      entirely; other files say "native mobile" or Web/Chrome-only instead.
+      No active doc or historical note mentions the removed platform; frozen
+      `docs/rfc/`, `docs/adr/` and `docs/prototypes/` are deliberately
+      untouched. All 10 README links resolve, typecheck and build pass (same
+      JS hash `index-dvjUQZjq.js` — docs only). No deploy/commit in this pass.

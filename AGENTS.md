@@ -4,8 +4,8 @@
 
 **My Memory** ("Pocket Knowledge") is a privacy-first personal knowledge app. Capture a photo,
 voice memo, or note; ask for it later in plain words; get the answer back with the original capture
-as evidence. The web build in `src/` is the Chrome companion; Android (Kotlin) is the primary
-platform and is not in this repository yet.
+as evidence. The Web/Chrome build in `src/` is the only supported platform in this repository;
+no native mobile app is part of this submission.
 
 Before changing behaviour, read:
 

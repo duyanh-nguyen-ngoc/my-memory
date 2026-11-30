@@ -68,7 +68,7 @@ falls back to a minimal local derivation, and inference is labelled accordingly.
 
 On-device structured output uses `Schema` helpers passed as `responseConstraint` in
 `onDeviceParams`. Cloud synthesis currently returns cited plain text (not JSON), so no
-`responseSchema` is configured there. The Web SDK does not use Android's KSP `@Generable`.
+`responseSchema` is configured there. The Web SDK uses `Schema` helpers rather than an annotation processor.
 
 ## Architecture map
 

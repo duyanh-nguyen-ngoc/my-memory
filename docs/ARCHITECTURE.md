@@ -33,9 +33,9 @@ citation, and never deletes anything.
 
 ## 2. Context & topology
 
-The design boundary spans a device and a cloud side. The Web build in this
-repository is the Chrome companion; the Android primary path described in the
-CSD is not in this repository.
+The design boundary spans a device and a cloud side. This repository contains
+the Web/Chrome build only; the multi-platform path in the frozen CSD is
+historical design, not a build source.
 
 | Side | Component | Interface | Responsibility | Implementation |
 |---|---|---|---|---|

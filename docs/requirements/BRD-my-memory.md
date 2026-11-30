@@ -24,7 +24,7 @@ time, or return answers without evidence.
 In scope: the Web/Chrome companion, mandatory Google sign-in, manual memory
 deletion with recoverable trash, metadata-only sync.
 
-Out: Android build, multi-user sharing, cloud capture store, auto-delete,
+Out: native mobile build, multi-user sharing, cloud capture store, auto-delete,
 general assistant answers from model knowledge.
 
 ## 4. Imposed constraints
